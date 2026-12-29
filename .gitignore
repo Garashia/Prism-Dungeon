@@ -1,0 +1,15 @@
+# C++ build artifacts
+cpp/build/
+cpp/build-*/
+*.o
+*.a
+
+# Web dependencies & build output
+web/node_modules/
+web/dist/
+*.log
+
+# OS / Editor
+.DS_Store
+.vscode/
+.idea/

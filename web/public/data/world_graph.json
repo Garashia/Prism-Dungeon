@@ -1,0 +1,20 @@
+{
+  "seed": "20261229",
+  "passed": true,
+  "errors": [],
+  "warnings": [],
+  "progression": [
+    "Shortcut unlocked: R30 -> R02",
+    "Shortcut unlocked: R30 -> R26",
+    "Shortcut unlocked: R15 -> R35",
+    "Wave 1: Acquired PrismDash in R08 (Prism Dash)",
+    "Wave 1: Acquired CrystalClaw in R26 (Crystal Claw)",
+    "Shortcut unlocked: R16 -> R15",
+    "Shortcut unlocked: R21 -> R28",
+    "Wave 2: Acquired OpalWing in R16 (Opal Wing)",
+    "Wave 2: Acquired KeyCoral in R11 (Coral Prism Key)",
+    "Wave 2: Acquired KeyAstral in R22 (Astral Prism Key)",
+    "Wave 3: Acquired PhaseShift in R33 (Refraction Phase)",
+    "Wave 4: Acquired KeyAbyss in R34 (Abyss Prism Key)"
+  ]
+}
