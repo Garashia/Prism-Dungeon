@@ -46,8 +46,8 @@ export const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'dash',
 export class Input {
   constructor() {
     this.held = new Map();
-    this.edge = new Set();
-    this.pad = {};
+    this.edge = new Map();
+    this.pad = new Map();
     this.device = 'key';
     this.onMenu = null;
   }
@@ -55,7 +55,11 @@ export class Input {
   press(src, act) {
     const was = this.down(act);
     this.held.set(src, act);
-    if (!was) this.edge.add(act);
+    // 同じフレームに重なった入力も、切断時に発生元を区別できるようにする。
+    if (!was || this.edge.has(act)) {
+      if (!this.edge.has(act)) this.edge.set(act, new Set());
+      this.edge.get(act).add(src);
+    }
   }
   release(src) {
     this.held.delete(src);
@@ -67,7 +71,7 @@ export class Input {
   clear() {
     this.held.clear();
     this.edge.clear();
-    this.pad = {};
+    // メニュー遷移後もパッドの物理状態を覚え、押しっぱなしを再発火させない。
   }
   bindKeys(win) {
     win.addEventListener('keydown', (e) => {
@@ -86,6 +90,10 @@ export class Input {
     });
     win.addEventListener('keyup', (e) => this.release(e.code));
     win.addEventListener('blur', () => this.clear());
+    win.addEventListener('gamepaddisconnected', (e) => {
+      const gp = e.gamepad;
+      if (this.pad.get(gp.index)?.id === gp.id) this.dropPad(gp.index);
+    });
   }
   setDevice(d) {
     if (this.device !== d) {
@@ -93,30 +101,50 @@ export class Input {
       this.onDevice?.(d);
     }
   }
+  dropPad(index) {
+    const prefix = 'pad' + index + ':';
+    for (const src of this.held.keys()) if (src.startsWith(prefix)) this.release(src);
+    for (const [act, sources] of this.edge) {
+      for (const src of sources) if (src.startsWith(prefix)) sources.delete(src);
+      if (!sources.size) this.edge.delete(act);
+    }
+    this.pad.delete(index);
+  }
   pollPad() {
-    let gp = null;
+    const connected = new Map();
     try {
-      gp = globalThis.navigator?.getGamepads?.()?.find?.((g) => g && g.connected);
+      const pads = globalThis.navigator?.getGamepads?.() ?? [];
+      for (let i = 0; i < pads.length; i++) {
+        const gp = pads[i];
+        if (gp?.connected) connected.set(gp.index ?? i, gp);
+      }
     } catch {
       /* 埋め込み表示ではゲームパッドが禁じられていることがある */
     }
-    if (!gp) return;
-    const now = {};
-    gp.buttons.forEach((b, i) => {
-      if (b.pressed && PAD[i]) now['b' + i] = PAD[i];
-    });
-    const [x, y] = gp.axes;
-    if (x < -0.4) now.xl = 'left';
-    if (x > 0.4) now.xr = 'right';
-    if (y < -0.55) now.yu = 'up';
-    if (y > 0.55) now.yd = 'down';
-    for (const k in now)
-      if (!this.pad[k]) {
-        this.setDevice('pad');
-        if (!this.onMenu?.(now[k])) this.press('pad' + k, now[k]);
-      }
-    for (const k in this.pad) if (!now[k]) this.release('pad' + k);
-    this.pad = now;
+    // 切断・交換されたパッドだけを解除する。キーやタッチはそのまま。
+    for (const [index, prev] of this.pad) {
+      if (!connected.has(index) || connected.get(index).id !== prev.id) this.dropPad(index);
+    }
+    for (const [index, gp] of connected) {
+      const prev = this.pad.get(index)?.controls ?? {};
+      const prefix = 'pad' + index + ':';
+      const now = {};
+      gp.buttons.forEach((b, i) => {
+        if (b.pressed && PAD[i]) now['b' + i] = PAD[i];
+      });
+      const [x, y] = gp.axes;
+      if (x < -0.4) now.xl = 'left';
+      if (x > 0.4) now.xr = 'right';
+      if (y < -0.55) now.yu = 'up';
+      if (y > 0.55) now.yd = 'down';
+      this.pad.set(index, { id: gp.id, controls: now });
+      for (const k in now)
+        if (!prev[k]) {
+          this.setDevice('pad');
+          if (!this.onMenu?.(now[k])) this.press(prefix + k, now[k]);
+        }
+      for (const k in prev) if (!now[k]) this.release(prefix + k);
+    }
   }
   /** ゲームへ渡す 1 フレーム分の入力 */
   sample() {
