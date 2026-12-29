@@ -1,82 +1,104 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PrismInput, bindTouchControls } from '../src/engine/input.js';
+import { Input, bindTouch } from '../src/core/input.js';
 
-const create = () => {
-  const state = {};
-  let enabled = true;
-  const input = new PrismInput(state, () => enabled);
-  return { state, input, disable: () => { enabled = false; } };
+const win = () => {
+  const h = {};
+  return {
+    addEventListener: (t, f) => (h[t] = f),
+    fire: (t, o) => {
+      let stopped = false;
+      h[t]({ target: {}, preventDefault: () => (stopped = true), ...o });
+      return stopped;
+    },
+  };
 };
 
-test('movement and jump can be held simultaneously; releasing one preserves the other', () => {
-  const { state, input } = create();
-  input.press('pointer:1', 'right');
-  input.press('pointer:2', 'jump');
-  assert.equal(state.right, true);
-  assert.equal(state.jumpHeld, true);
-  assert.equal(state.jumpJustPressed, true);
-  state.jumpJustPressed = false;
-  input.release('pointer:2');
-  assert.equal(state.right, true);
-  assert.equal(state.jumpHeld, false);
-  input.press('pointer:2', 'jump');
-  assert.equal(state.jumpJustPressed, true);
+test('同じ動作を二つのキーで押しても、片方を離しただけでは止まらない', () => {
+  const i = new Input(),
+    w = win();
+  i.bindKeys(w);
+  w.fire('keydown', { code: 'ArrowRight' });
+  w.fire('keydown', { code: 'KeyD' });
+  w.fire('keyup', { code: 'KeyD' });
+  assert.equal(i.sample().x, 1);
+  w.fire('keyup', { code: 'ArrowRight' });
+  assert.equal(i.sample().x, 0);
+});
+test('押した瞬間は一度だけ伝わり、押しっぱなしの連打は無視する', () => {
+  const i = new Input(),
+    w = win();
+  i.bindKeys(w);
+  w.fire('keydown', { code: 'Space' });
+  let s = i.sample();
+  assert.ok(s.jumpP && s.jump);
+  w.fire('keydown', { code: 'Space', repeat: true });
+  s = i.sample();
+  assert.ok(!s.jumpP && s.jump);
+});
+test('メニューが受け取った入力はゲームへ渡らず、窓を離れると全部離れる', () => {
+  const i = new Input(),
+    w = win();
+  i.bindKeys(w);
+  i.onMenu = (a) => a === 'map';
+  w.fire('keydown', { code: 'KeyM' });
+  assert.ok(!i.down('map'));
+  w.fire('keydown', { code: 'KeyX' });
+  assert.ok(i.down('attack'));
+  w.fire('blur', {});
+  assert.ok(!i.down('attack') && !i.sample().atkP);
+});
+test('ブラウザのショートカットは奪わない', () => {
+  const i = new Input(),
+    w = win();
+  i.bindKeys(w);
+  assert.equal(w.fire('keydown', { code: 'KeyC', ctrlKey: true }), false);
+  assert.ok(!i.down('dash'));
 });
 
-test('keyboard and touch sources release independently', () => {
-  const { state, input } = create();
-  input.press('key:KeyA', 'left');
-  input.press('pointer:1', 'left');
-  input.release('pointer:1');
-  assert.equal(state.left, true);
-  input.release('key:KeyA');
-  assert.equal(state.left, false);
-});
-
-test('dash is edge-triggered and clearing prevents stuck or queued input', () => {
-  const { state, input, disable } = create();
-  input.press('pointer:1', 'dash');
-  assert.equal(state.dashJustPressed, true);
-  state.dashJustPressed = false;
-  input.press('pointer:1', 'dash');
-  assert.equal(state.dashJustPressed, false);
-  input.release('pointer:1');
-  input.press('pointer:2', 'dash');
-  assert.equal(state.dashJustPressed, true);
-  input.press('pointer:3', 'down');
-  input.clear();
-  disable();
-  assert.equal(input.press('pointer:4', 'jump'), false);
-  for (const key of ['left', 'right', 'down', 'jumpHeld', 'jumpJustPressed', 'dashJustPressed']) assert.equal(state[key], false);
-});
-
-test('pointer cancellation and losing capture release only the affected controls', () => {
-  const { state, input } = create();
-  class Button {
-    constructor(action) {
-      this.dataset = { action };
-      this.events = new Map();
-      this.captures = new Set();
-      this.classList = { add() {}, toggle() {} };
-    }
-    addEventListener(type, fn) { this.events.set(type, fn); }
-    setPointerCapture(id) { this.captures.add(id); }
-    hasPointerCapture(id) { return this.captures.has(id); }
-    releasePointerCapture(id) { this.captures.delete(id); }
-    emit(type, pointerId) { this.events.get(type)({ pointerId, button: 0, preventDefault() {} }); }
-  }
-  const left = new Button('left');
-  const jump = new Button('jump');
-  const clear = bindTouchControls({ querySelectorAll: () => [left, jump] }, input);
-  left.emit('pointerdown', 1);
-  jump.emit('pointerdown', 2);
-  left.emit('pointercancel', 1);
-  assert.equal(state.left, false);
-  assert.equal(state.jumpHeld, true);
-  jump.emit('lostpointercapture', 2);
-  assert.equal(state.jumpHeld, false);
-  left.emit('pointerdown', 3);
-  clear();
-  assert.equal(state.left, false);
+function fakeTouch() {
+  const node = (o = {}) => {
+    const h = {};
+    return {
+      h,
+      style: { setProperty() {} },
+      classList: { add() {}, remove() {} },
+      dataset: {},
+      getBoundingClientRect: () => ({ left: 0, top: 0 }),
+      addEventListener: (t, f) => (h[t] = f),
+      setPointerCapture() {},
+      ...o,
+    };
+  };
+  const base = node(),
+    stick = node();
+  base.parentElement = stick;
+  const knob = node();
+  stick.querySelector = (s) => (s === 'i' ? knob : base);
+  const btn = node({ dataset: { act: 'attack' } });
+  return { stick, btn, root: { ...node(), querySelector: () => stick, querySelectorAll: () => [btn] } };
+}
+const ev = (id, x, y) => ({ pointerId: id, clientX: x, clientY: y, preventDefault() {} });
+test('左の輪は触れた所が中心。もう片方の指で同時に斬れる', () => {
+  const i = new Input(),
+    t = fakeTouch();
+  bindTouch(t.root, i);
+  t.stick.h.pointerdown(ev(1, 100, 300));
+  assert.equal(i.sample().x, 0);
+  t.stick.h.pointermove(ev(1, 130, 302));
+  assert.equal(i.sample().x, 1);
+  t.btn.h.pointerdown(ev(2, 700, 300));
+  let s = i.sample();
+  assert.ok(s.x === 1 && s.atkP);
+  t.stick.h.pointermove(ev(1, 60, 300));
+  assert.equal(i.sample().x, -1);
+  t.stick.h.pointermove(ev(1, 100, 340));
+  s = i.sample();
+  assert.ok(s.y === 1 && s.x === 0);
+  t.stick.h.pointerup(ev(1, 100, 340));
+  s = i.sample();
+  assert.ok(s.x === 0 && s.y === 0);
+  t.btn.h.pointerup(ev(2, 700, 300));
+  assert.ok(!i.down('attack'));
+  assert.equal(i.device, 'touch');
 });

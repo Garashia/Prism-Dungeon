@@ -1,86 +1,71 @@
 # 虹晶の迷宮 — Prism Dungeon
 
-C++20 で **40部屋・7バイオームの巨大な 3D メトロイドヴァニア迷宮** を生成・到達可能性検証し、ゼロパースのバイナリ形式（`PDMB` v1）経由で **Three.js（カスタム GLSL 虹色オパールシェーダー）** に描画する 2.5D マッププロジェクトです。操作は `Z = 0` 平面に固定された 2D アクション、世界は奥行き（`Z = -125..+20`）を持つ立体構造になっています。
+色を奪われた迷宮を、晶刃ひとつで取り戻す。ブラウザで遊べる探索アクション(メトロイドヴァニア)です。
 
-## 構成
+**遊ぶ → https://garashia.github.io/Prism-Dungeon/** (`main` への反映後に公開されます)
 
-```
-Prism-Dungeon/
-├── cpp/                         # C++20 マップ・3Dメッシュ生成エンジン（Wasm対応）
-│   ├── CMakeLists.txt           # ネイティブ CLI / Emscripten Wasm 両対応
-│   ├── include/prism/
-│   │   ├── types.hpp            # 共通データ型（部屋・ポータル・ゲート・判定・メッシュ）
-│   │   ├── noise.hpp            # 決定論的 SplitMix64 + fBM ノイズ
-│   │   ├── world_gen.hpp        # 40部屋・7バイオーム構成生成器
-│   │   ├── world_validator.hpp  # BFS到達可能性ソルバー & 重複/継ぎ目/メッシュ検証
-│   │   ├── mesh_builder.hpp     # 曲線橋梁・スパンドレル・垂幕・珊瑚・大聖堂背景生成
-│   │   ├── exporter.hpp         # PDMB バイナリ + JSON エクスポーター
-│   │   └── prism_c_api.h        # 将来の Emscripten Wasm 直結用 C ABI
-│   └── src/
-└── web/                         # Three.js レンダラー & 2D 操作ビューア
-    ├── public/data/             # C++ が出力した world_meshes.bin / world_meta.json
-    └── src/
-        ├── shaders/prismShaders.js  # 薄干渉オパール・垂幕・川・前景黒岩・光芒 GLSL
-        └── engine/
-            ├── pdmbLoader.js    # Float32/Uint32 ゼロパース読込（Wasm メモリフック付）
-            ├── player.js        # 2D 移動・跳躍・二段跳び・壁蹴り・ダッシュ + Verlet マフラー
-            ├── effects.js       # 光芒・滴下水滴・浮遊光粒・POI・封門バリア
-            ├── worldMap.js      # リアルタイムミニマップ + クリック転移対応アトラス図
-            └── game.js          # Three.js シーン / Bloom / 2D↔3D自由視点切替
-```
+![題字](docs/title.jpg)
 
-## ワールド統計（Seed `20261229`）
+| 滴主との戦い | 光の道に乗る「屈折」 |
+| --- | --- |
+| ![ボス戦](docs/boss.jpg) | ![屈折](docs/ride.jpg) |
 
-- **40 部屋 / 7 バイオーム**（暁の段丘・珊瑚の吹抜・蒼雫の鍾乳洞・オパールの天塔・紫鏡の螺旋廊・黒曜の根底・虹冠の聖域）
-- **スケール**: 約 `616 × 286`（2D 探索面）+ 奥行き約 `145`（3D 空間）
-- **連結構造**: `61` ポータル / `21` ループ / `16` ショートカット / `4` 能力レリック / `3` 鍵晶 / `6` 雫片 / `3` ボス間 / `5` 保存祠
-- **ソルバー検証**: `PASS (40/40 rooms, 27/27 POIs)`（ソフトロック無し・全レリック/鍵晶/ボス到達保証）
-- **生成メッシュ**: 約 `91,600` 頂点 / `140,800` 三角形（`world_meshes.bin` 約 `7.0 MB`）
+## どんなゲームか
 
-## ビルドと実行
+- **6 つの土地、38 の部屋。** すべて手で設計した地形です。新しい力を得るたびに、前に諦めた場所へ戻る理由ができます。
+- **5 つの力。** 疾光(ダッシュ)、爪晶(壁蹴り)、晶弾(飛び道具)、屈折(光に溶けて、光の道を渡る)、蒼翼(二段跳び)。
+- **攻めるほど癒せる戦い。** 斬って集めた光で、傷をふさぐか、槍として撃つかを選びます。下斬りで敵や棘を蹴って跳ねられます。
+- **11 種の敵と 5 体のボス。** 攻撃の前には必ず構えがあり、危険なものは必ず紅い色をしています。
+- **寄り道。** 印(装備)8 種、命晶、光の器、虹砥石、店、隠し部屋。達成率は地図の画面に出ます。
+- **自動で記録。** 祠で休むとその場所から再開できます。難しさは「標準 / やさしい」をいつでも切り替えられます。
 
-### 1. C++20 マップ生成器（ネイティブ）
+## 操作
 
-```bash
-cmake -S cpp -B cpp/build -G Ninja
-cmake --build cpp/build
-./cpp/build/prism_gen --seed 20261229 --out web/public/data
-```
+| | キーボード | ゲームパッド | タッチ |
+| --- | --- | --- | --- |
+| 移動 | ← → / A D | 左スティック・十字 | 左側をなぞる |
+| 跳ぶ | Space / Z | A | 跳 |
+| 斬る(上下と組み合わせ可) | X / J | X | 斬 |
+| 疾光・屈折 | C / K / Shift | RB・RT | 駆 |
+| 癒光(長押し)・晶弾(短押し) | V / L / F | Y・B・LB | 光 |
+| 調べる・休む・話す | E / Enter / ↑ | ↑ | 表示に触れる |
+| 地図・持ち物 | M / Tab | View | 右上の地図 |
+| メニュー | Esc / P | Menu | 右上の Ⅱ |
 
-### 2. Emscripten WebAssembly（将来の Three.js 直結用）
+スマートフォンは縦持ちでも横持ちでも遊べます。画面の揺れ、閃光、画質は設定で変えられます。
 
-```bash
-emcmake cmake -S cpp -B cpp/build-wasm -DPRISM_BUILD_WASM=ON
-cmake --build cpp/build-wasm
-```
-
-`web/src/engine/pdmbLoader.js` の `loadFromWasmModule(Module, seed)` を使うと、同じ `PDMB` バイナリ構造のまま Wasm ヒープから直接 `THREE.BufferGeometry` へ渡せます。
-
-### 3. Three.js ビューア
+## 開発
 
 ```bash
 cd web
 npm install
-npm run dev
+npm run dev      # http://localhost:5173
+npm test         # 入力・物理・部屋のつながり・ボス戦・進行の自動テスト
+npm run build    # web/dist に出力
 ```
 
-## 操作方法
+外部の素材は使っていません。絵は WebGL2 のシェーダーとその場で組んだ形、音は WebAudio の合成です(文字だけ Google Fonts を読み込みます)。
 
-| キー / UI | 動作 |
-| :--- | :--- |
-| `A` / `D` / `←` / `→` | 2D 左右移動 |
-| `Space` / `W` / `↑` | ジャンプ（能力解放後：二段跳び・壁蹴り） |
-| `Shift` / `K` / `X` | プリズムダッシュ（能力解放後） |
-| `S` / `↓` | 一方通行の橋を降りる |
-| `V` / `3D俯瞰` | 2D プレイ視点 ↔ 3D 自由オービット視点の切替 |
-| `全体3D` | 全40部屋の 3D 鳥瞰ビュー |
-| `M` / `Tab` / ミニマップ | 全体アトラス表示（部屋クリックで即時転移） |
-| `設定・情報` | インスペクタ（全能力解放・全マップ開示・判定線表示・C++検証ログ） |
+```
+web/src/
+  core/   入力・音・小さな道具
+  game/   ゲーム本体。画面にも音にも依存しない
+    rooms/   38 部屋の設計図 (土地ごとに 1 ファイル)
+    player.js  foes.js  bosses.js  entities.js  tuning.js
+  gfx/    描画
+  ui/     題字・HUD・地図・会話・店・設定
+web/tests/
+```
 
-## スマートフォン・タブレット
+### 部屋を直すとき
 
-画面下の ◀ / ▶ で移動、▼ で橋を降り、跳躍・疾光ボタンでジャンプ・ダッシュできます。移動とジャンプなどの同時押しにも対応しています。ダッシュ等の解放条件はPC版と同じです。3D俯瞰はドラッグ・ピンチで操作できます。
+部屋は岩のかたまりから `air()` で掘り、`plat()` `spike()` `foe()` などを置いて作ります。横の出入り口は各区画の 10〜13 行、縦は 14〜17 列に揃える決まりです。
 
-## GitHub Pages
+ゲーム本体は画面なしで動くので、本物の移動能力を使って検証できます。
 
-GitHub Pages の Source を **GitHub Actions** に設定すると、main ブランチの更新時に `web/dist` が自動デプロイされます。公開先: https://garashia.github.io/Prism-Dungeon/
+```bash
+npm run check:progress   # 力なしから始めて、全部屋・全アイテムに届くか
+npm run check:traps      # 入ったら出られない場所がないか (90 秒ほど)
+npm run check:bosses     # ボットに戦わせて、勝率と所要時間を見る
+node tests/dump.js D2    # 部屋を文字で表示
+```
