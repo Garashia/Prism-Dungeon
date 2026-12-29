@@ -322,6 +322,11 @@ kbd {
   opacity: 1;
   transform: translate(-50%, 0);
 }
+/* 案内が上に出る配置では、土地の名が消えるまで待たせる */
+.portrait #hud:has(.place.on) .hint,
+[data-device='touch'] #hud:has(.place.on) .hint {
+  opacity: 0;
+}
 #prompt {
   position: absolute;
   z-index: 5;

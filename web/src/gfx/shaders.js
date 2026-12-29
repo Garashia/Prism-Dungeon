@@ -41,17 +41,19 @@ void main() {
   float rough = fbm(p * .9), fine = nz(p * 3.2);
   // 床は平らに保ち、天井と壁だけを有機的に膨らませる (当たり判定とのずれを足元に出さない)
   float drip = pow(nz(vec2(p.x * 1.15, 3.)), 3.) * 1.25;
-  d -= (down * (rough * .34 + drip) + max(side, 0.) * (rough * .2 + fine * .05) + up * (.03 + fine * .035)) * (1. - smoothstep(.45, 1.35, d)) * (1. - smoothstep(.5, 1.7, -d));
+  d -= (down * (rough * .34 + drip) + max(side, 0.) * (rough * .2 + fine * .05) + up * (.03 + fine * .035)) * (1. - smoothstep(.45, 1.35, d)) * (1. - smoothstep(.15, .95, -d));
   float depth = max(-d, 0.);
   float f = fbm(p * .22 + 11.), f2 = fbm(p * .55 + vec2(uTime * .012, 0.));
   float ph = depth * .34 + f * 1.25 + f2 * .35 + p.x * .012 + uHue + uTime * .012 + dot(p - uCam, vec2(.011, .015));
   vec3 rain = prism(ph);
   float band = .5 + .5 * sin(depth * 8.5 + f * 13. + f2 * 4.);
   float thin = smoothstep(.75, 1., .5 + .5 * sin(depth * 17. + f * 22.));
-  float lit = exp(-depth * mix(1.15, .85, up));
+  // 面の向きの影響は縁だけに留め、厚みの中央で陰影が段にならないようにする
+  float skin = 1. - smoothstep(.15, .95, depth), upS = up * skin, sideS = side * skin;
+  float lit = exp(-depth * mix(1.15, .85, upS));
   vec3 body = mix(uMid, rain, .5 + .18 * uBloomed) * (.24 + .5 * band);
   body += rain * thin * .16;
-  vec3 c = mix(uDeep * (.75 + .6 * f), body, clamp(lit * (.62 + .38 * (up + side * .6)), 0., 1.));
+  vec3 c = mix(uDeep * (.75 + .6 * f), body, clamp(lit * (.62 + .38 * (upS + sideS * .6)), 0., 1.));
   // 深部に沈む大きな虹の脈
   float vein = smoothstep(.62, .9, fbm(p * .13 + 2.7)); c += rain * vein * .07 * smoothstep(.4, 2.5, depth);
   // 日の当たる上面

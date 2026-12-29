@@ -1,26 +1,25 @@
 /** WebGL2 の薄い道具箱 */
-export function program(gl, vs, fs) {
+// 携帯の GPU では sampler の既定が lowp になり、距離場の値が潰れることがある
+const HEAD = '#version 300 es\nprecision highp float;precision highp int;precision highp sampler2D;\n';
+
+export function program(gl, name, vs, fs) {
   const p = gl.createProgram();
   for (const [t, s] of [
     [gl.VERTEX_SHADER, vs],
     [gl.FRAGMENT_SHADER, fs],
   ]) {
     const sh = gl.createShader(t);
-    gl.shaderSource(sh, '#version 300 es\nprecision highp float;\n' + s);
+    gl.shaderSource(sh, HEAD + s);
     gl.compileShader(sh);
     if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS) && !gl.isContextLost())
       throw new Error(
-        gl.getShaderInfoLog(sh) +
-          '\n' +
-          s
-            .split('\n')
-            .map((l, i) => i + 3 + ' ' + l)
-            .join('\n'),
+        `${name} の${t === gl.VERTEX_SHADER ? '頂点' : '画素'}シェーダー: ${gl.getShaderInfoLog(sh) || '理由不明'}`,
       );
     gl.attachShader(p, sh);
   }
   gl.linkProgram(p);
-  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost())
+    throw new Error(`${name} の結合: ${gl.getProgramInfoLog(p) || '理由不明'}`);
   const u = {},
     n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
   for (let i = 0; i < n; i++) {

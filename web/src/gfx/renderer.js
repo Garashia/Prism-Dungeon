@@ -1,4 +1,5 @@
 import { program, texture, Target, FULL_VS } from './gl.js';
+import { NOISE, noiseData } from './noise.js';
 import { Pen } from './pen.js';
 import { Ribbons } from './ribbon.js';
 import { buildSdf } from './sdf.js';
@@ -11,65 +12,99 @@ const PAR = [0.24, 0.48, 0.76],
   FG = 1.28;
 
 export class Renderer {
-  constructor(canvas) {
+  /** onFail(理由): 途中で描き続けられなくなった時に呼ばれる */
+  constructor(canvas, onFail) {
     this.canvas = canvas;
-    const gl = (this.gl = canvas.getContext('webgl2', {
-      alpha: false,
-      antialias: false,
-      powerPreference: 'high-performance',
-      preserveDrawingBuffer: false,
-    }));
-    if (!gl) throw new Error('WebGL2 が使えません');
+    this.onFail = onFail;
+    this.gl = this.open(canvas);
     this.quality = 1;
     this.maxPixels = 2.1e6;
     this.cache = new Map();
     this.slow = 0;
+    this.losses = 0;
     this.init();
+    if (this.gl.isContextLost()) throw new Error('準備の途中で GPU との接続が切れました');
     canvas.addEventListener('webglcontextlost', (e) => {
       e.preventDefault();
       this.lost = true;
+      // 何度も切れる、または戻ってこないなら、この端末では続けられない
+      if (++this.losses > 2) this.fail('GPU との接続が繰り返し切れました');
+      else this.wait = setTimeout(() => this.fail('GPU との接続が切れたまま戻りません'), 2500);
     });
     canvas.addEventListener('webglcontextrestored', () => {
-      this.cache.clear();
-      this.scene = null;
-      this.init();
-      this.resize(this.cssW, this.cssH, this.dpr);
-      this.lost = false;
-      this.room = null;
+      clearTimeout(this.wait);
+      if (this.dead) return;
+      try {
+        this.cache.clear();
+        this.scene = null;
+        this.init();
+        this.resize(this.cssW, this.cssH, this.dpr);
+        this.lost = false;
+        this.room = null;
+      } catch (err) {
+        this.fail(err.message);
+      }
     });
+  }
+  /** 端末によって受け付ける条件が違うので、望ましい順に試す */
+  open(canvas) {
+    let why = '';
+    const note = (e) => (why = e.statusMessage || why);
+    canvas.addEventListener('webglcontextcreationerror', note);
+    const base = { alpha: false, antialias: false };
+    for (const o of [{ ...base, powerPreference: 'high-performance' }, base, undefined]) {
+      const gl = canvas.getContext('webgl2', o);
+      if (gl) {
+        canvas.removeEventListener('webglcontextcreationerror', note);
+        return gl;
+      }
+    }
+    throw new Error('WebGL2 を使えません' + (why ? ': ' + why : ''));
+  }
+  fail(why) {
+    clearTimeout(this.wait);
+    if (this.dead) return;
+    this.dead = this.lost = true;
+    this.onFail?.(why);
+  }
+  /** 使っている GPU の名前 (不具合の報告用) */
+  get info() {
+    const e = this.gl.getExtension('WEBGL_debug_renderer_info');
+    return 'WebGL2 ' + ((e && this.gl.getParameter(e.UNMASKED_RENDERER_WEBGL)) || '');
+  }
+  /** 描いた直後に呼ぶ。命令は通っても何も映らない端末を見つける。 */
+  blank() {
+    const gl = this.gl,
+      w = this.canvas.width,
+      h = this.canvas.height,
+      row = new Uint8Array(w * 4);
+    if (this.lost || !this.scene || gl.isContextLost()) return false;
+    let lo = 255,
+      hi = 0;
+    for (const y of [0.2, 0.4, 0.6, 0.8]) {
+      gl.readPixels(0, (h * y) | 0, w, 1, gl.RGBA, gl.UNSIGNED_BYTE, row);
+      for (let i = 0; i < row.length; i++)
+        if (i % 4 < 3) {
+          lo = Math.min(lo, row[i]);
+          hi = Math.max(hi, row[i]);
+        }
+    }
+    return hi - lo < 12;
   }
   init() {
     const gl = this.gl;
     this.pen = new Pen(gl);
     this.rib = new Ribbons(gl);
     this.empty = gl.createVertexArray();
-    this.sky = program(gl, FULL_VS, S.SKY_FS);
-    this.ter = program(gl, FULL_VS, S.TERRAIN_FS);
-    this.ray = program(gl, S.QUAD_VS, S.RAY_FS);
-    this.wat = program(gl, S.QUAD_VS, S.WATER_FS);
-    this.beam = program(gl, S.QUAD_VS, S.BEAM_FS);
-    this.bri = program(gl, FULL_VS, S.BRIGHT_FS);
-    this.blu = program(gl, FULL_VS, S.BLUR_FS);
-    this.post = program(gl, FULL_VS, S.POST_FS);
-    // 継ぎ目のない値ノイズ
-    const n = 256,
-      r = new Rng(7),
-      g = Array.from({ length: 32 * 32 }, () => r.next()),
-      d = new Uint8Array(n * n),
-      f = (t) => t * t * (3 - 2 * t);
-    for (let y = 0; y < n; y++)
-      for (let x = 0; x < n; x++) {
-        const u = x / 8,
-          v = y / 8,
-          i = u | 0,
-          j = v | 0,
-          a = f(u - i),
-          b = f(v - j),
-          q = (p, s) => g[((s + 32) % 32) * 32 + ((p + 32) % 32)];
-        d[y * n + x] =
-          255 * ((q(i, j) * (1 - a) + q(i + 1, j) * a) * (1 - b) + (q(i, j + 1) * (1 - a) + q(i + 1, j + 1) * a) * b);
-      }
-    this.noise = texture(gl, n, n, { data: d, int: gl.R8, fmt: gl.RED, wrap: gl.REPEAT });
+    this.sky = program(gl, 'sky', FULL_VS, S.SKY_FS);
+    this.ter = program(gl, 'terrain', FULL_VS, S.TERRAIN_FS);
+    this.ray = program(gl, 'ray', S.QUAD_VS, S.RAY_FS);
+    this.wat = program(gl, 'water', S.QUAD_VS, S.WATER_FS);
+    this.beam = program(gl, 'beam', S.QUAD_VS, S.BEAM_FS);
+    this.bri = program(gl, 'bright', FULL_VS, S.BRIGHT_FS);
+    this.blu = program(gl, 'blur', FULL_VS, S.BLUR_FS);
+    this.post = program(gl, 'post', FULL_VS, S.POST_FS);
+    this.noise = texture(gl, NOISE, NOISE, { data: noiseData(), int: gl.R8, fmt: gl.RED, wrap: gl.REPEAT });
     this.scarf = new Scarf();
   }
   resize(w, h, dpr = 1) {
@@ -156,7 +191,7 @@ export class Renderer {
 
   /** g: Game, cam: {x,y,vw,vh}, o: 表示オプション */
   draw(g, cam, time, dt, o = {}) {
-    if (this.lost || !g.room) return;
+    if (this.lost || !g.room || !this.scene) return;
     const gl = this.gl,
       def = g.room,
       pal = g.pal;

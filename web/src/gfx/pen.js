@@ -1,6 +1,6 @@
 import { program, GLSL_COMMON } from './gl.js';
 
-const N = 20; // 1 図形あたりの float 数
+export const N = 20; // 1 図形あたりの float 数
 const VS = /* glsl */ `
 layout(location=0) in vec4 a; layout(location=1) in vec4 b; layout(location=2) in vec4 k; layout(location=3) in vec4 col; layout(location=4) in vec4 m;
 uniform vec4 uView; uniform float uTime;
@@ -58,31 +58,13 @@ void main() {
   o = vec4(c * al, al * (1. - add));
 }`;
 
-/** 図形をためて一度に描く筆。敵も粒子も斬撃もすべてこの 1 回の描画命令で出す。 */
-export class Pen {
-  constructor(gl, cap = 4096) {
-    this.gl = gl;
+/** 図形をためる帳面。描き方 (WebGL2 / Canvas) には関わらない。 */
+export class Strokes {
+  constructor(cap = 4096) {
     this.max = cap;
     this.d = new Float32Array(cap * N);
     this.n = 0;
     this.flash = 0;
-    this.prog = program(gl, VS, FS);
-    [this.vao, this.buf] = this.makeVao();
-    gl.bufferData(gl.ARRAY_BUFFER, this.d.byteLength, gl.DYNAMIC_DRAW);
-    gl.bindVertexArray(null);
-  }
-  makeVao() {
-    const gl = this.gl,
-      vao = gl.createVertexArray(),
-      buf = gl.createBuffer();
-    gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-    for (let i = 0; i < 5; i++) {
-      gl.enableVertexAttribArray(i);
-      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, N * 4, i * 16);
-      gl.vertexAttribDivisor(i, 1);
-    }
-    return [vao, buf];
   }
   put(t, ax, ay, bx, by, cx, cy, dx, dy, r0, r1, ex, col, rim, irid) {
     if (this.n >= this.max) return;
@@ -146,6 +128,31 @@ export class Pen {
   begin() {
     this.n = 0;
     this.flash = 0;
+  }
+}
+
+/** ためた図形を一度に描く筆。敵も粒子も斬撃もすべてこの 1 回の描画命令で出す。 */
+export class Pen extends Strokes {
+  constructor(gl, cap) {
+    super(cap);
+    this.gl = gl;
+    this.prog = program(gl, 'pen', VS, FS);
+    [this.vao, this.buf] = this.makeVao();
+    gl.bufferData(gl.ARRAY_BUFFER, this.d.byteLength, gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(null);
+  }
+  makeVao() {
+    const gl = this.gl,
+      vao = gl.createVertexArray(),
+      buf = gl.createBuffer();
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    for (let i = 0; i < 5; i++) {
+      gl.enableVertexAttribArray(i);
+      gl.vertexAttribPointer(i, 4, gl.FLOAT, false, N * 4, i * 16);
+      gl.vertexAttribDivisor(i, 1);
+    }
+    return [vao, buf];
   }
   use(view, px, time, rim) {
     const gl = this.gl,

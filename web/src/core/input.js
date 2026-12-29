@@ -94,7 +94,12 @@ export class Input {
     }
   }
   pollPad() {
-    const gp = globalThis.navigator?.getGamepads?.()?.find?.((g) => g && g.connected);
+    let gp = null;
+    try {
+      gp = globalThis.navigator?.getGamepads?.()?.find?.((g) => g && g.connected);
+    } catch {
+      /* 埋め込み表示ではゲームパッドが禁じられていることがある */
+    }
     if (!gp) return;
     const now = {};
     gp.buttons.forEach((b, i) => {

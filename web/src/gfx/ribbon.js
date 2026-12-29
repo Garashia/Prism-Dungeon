@@ -41,10 +41,12 @@ export class RibbonSet {
   constructor() {
     this.v = [];
     this.idx = [];
+    this.strips = []; // Canvas 版が使う、三角形に割る前の形
   }
   /** pts: [[x,y,半幅], ...] */
   add(pts, { phase = 0, shade = 1, sway = 0, alpha = 1 } = {}) {
     if (pts.length < 2) return;
+    this.strips.push({ pts, phase, shade, alpha });
     const base = this.v.length / N;
     for (let i = 0; i < pts.length; i++) {
       const p = pts[Math.max(0, i - 1)],
@@ -86,7 +88,7 @@ export class RibbonSet {
 export class Ribbons {
   constructor(gl) {
     this.gl = gl;
-    this.prog = program(gl, VS, FS);
+    this.prog = program(gl, 'ribbon', VS, FS);
   }
   bake(set) {
     const gl = this.gl,

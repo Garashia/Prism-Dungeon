@@ -234,9 +234,15 @@ export class UI {
         foot.innerHTML = this.keys(
           this.input.device === 'touch' ? '音が出ます' : '移動 {move}　跳ぶ {jump}　斬る {attack}　地図 {map}',
         );
+        if (this.app.plain) foot.append('　かんたんな描き方で動いています(理由は設定に)');
       },
     });
     s.retext();
+  }
+  /** 描き方が途中で替わった */
+  plain() {
+    this.stack.at(-1)?.retext?.();
+    if (this.app.state === 'play') this.toast('かんたんな描き方に替えました');
   }
   newGame(has) {
     const n = el(
@@ -691,7 +697,7 @@ export class UI {
             [1, 'やさしい'],
           ])
         : ''
-    }<dl class="ctl">${L.map(([a, b]) => `<dt>${a}</dt><dd>${this.keys(b)}</dd>`).join('')}</dl>${game ? '<button data-do="quit" class="quiet">題字へもどる(最後の祠から再開)</button>' : ''}</div>`;
+    }<dl class="ctl">${L.map(([a, b]) => `<dt>${a}</dt><dd>${this.keys(b)}</dd>`).join('')}</dl><p class="note">描画: ${esc(this.app.gfx.info)}${this.app.plain ? '(' + esc(String(this.app.plain).slice(0, 300)) + ')' : ''}</p>${game ? '<button data-do="quit" class="quiet">題字へもどる(最後の祠から再開)</button>' : ''}</div>`;
   }
   setWire(page) {
     const v = this.app.settings;

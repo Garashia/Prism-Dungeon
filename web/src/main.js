@@ -2,6 +2,7 @@ import { Game, newSave, NO_INPUT, SAVE_VERSION } from './game/game.js';
 import { WORLD } from './game/world.js';
 import { Camera } from './game/camera.js';
 import { Renderer } from './gfx/renderer.js';
+import { FlatRenderer } from './gfx/flat.js';
 import { Input, bindTouch } from './core/input.js';
 import { Audio } from './core/audio.js';
 import { UI } from './ui/ui.js';
@@ -129,7 +130,8 @@ class App {
     };
     this.input = new Input();
     this.audio = new Audio();
-    this.gfx = new Renderer(this.canvas);
+    this.rect = { w: 16, h: 9 };
+    this.gfx = this.openGfx();
     this.cam = new Camera();
     this.state = 'title';
     this.time = 0;
@@ -159,6 +161,48 @@ class App {
     this.toTitle();
     this.last = performance.now();
     requestAnimationFrame((t) => this.frame(t));
+  }
+  /** まず WebGL2 で描く。使えない端末では Canvas の描き方に替え、理由を残す。 */
+  openGfx() {
+    if (location.hash === '#canvas') this.plain = '確認用に選択';
+    else
+      try {
+        return new Renderer(this.canvas, (why) => this.toPlain(why));
+      } catch (e) {
+        console.warn(e);
+        this.plain = e.message;
+      }
+    return this.plainGfx();
+  }
+  plainGfx() {
+    // 一度 WebGL に使った canvas は 2D には使えないので、差し替える
+    const c = this.canvas.cloneNode();
+    this.canvas.replaceWith(c);
+    this.canvas = c;
+    return new FlatRenderer(c);
+  }
+  /** 遊んでいる途中で描けなくなったら、進行はそのままに描き方だけ替える */
+  toPlain(why) {
+    if (this.plain) return;
+    console.warn(why);
+    this.plain = why;
+    this.gfx = this.plainGfx();
+    this.gfx.quality = this.quality === 'low' ? 0.5 : 1;
+    this.resize();
+    this.ui?.plain();
+  }
+  paint(g, cam, dt, ms) {
+    try {
+      this.gfx.draw(g, cam, this.time, dt, this.look(g));
+      if (!this.checked && this.state === 'title' && this.time > 1.6) {
+        this.checked = true;
+        if (this.gfx.blank()) this.toPlain('命令は通りましたが、画面に何も映りませんでした');
+      }
+    } catch (e) {
+      if (this.plain) throw e;
+      this.toPlain(e.message);
+    }
+    if (this.quality === 'auto' && !document.hidden) this.gfx.adapt(ms);
   }
   resize() {
     const w = innerWidth,
@@ -293,8 +337,7 @@ class App {
     }
     const g = this.tour ? this.tour.game : this.game,
       cam = this.tour ? this.tour.cam : this.cam;
-    this.gfx.draw(g, cam, this.time, dt, this.look(g));
-    if (this.quality === 'auto' && !document.hidden) this.gfx.adapt(ms);
+    this.paint(g, cam, dt, ms);
   }
   update(dt) {
     this.game.update(dt, this.input.sample());
@@ -319,5 +362,7 @@ try {
 } catch (e) {
   console.error(e);
   $('#screens').innerHTML =
-    '<section class="screen in veil"><div class="panel narrow"><h2>描画を始められませんでした</h2><p>このゲームは WebGL2 を使います。ブラウザを最新にするか、ハードウェアアクセラレーションを有効にして開き直してください。</p></div></section>';
+    '<section class="screen in veil"><div class="panel narrow"><h2>始められませんでした</h2><p>開き直しても同じなら、下の文を画面写真で知らせてください。</p><p class="why"></p><button type="button">開き直す</button></div></section>';
+  $('#screens .why').textContent = `${e?.name}: ${e?.message}`.slice(0, 600);
+  $('#screens button').onclick = () => location.reload();
 }

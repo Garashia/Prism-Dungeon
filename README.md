@@ -44,6 +44,8 @@ npm test         # 入力・物理・部屋のつながり・ボス戦・進行�
 npm run build    # web/dist に出力
 ```
 
+WebGL2 を使えない端末では、自動で Canvas の描き方に切り替わります(`#canvas` を URL の末尾に付けると試せます)。切り替わった理由は設定画面の一番下に出ます。
+
 外部の素材は使っていません。絵は WebGL2 のシェーダーとその場で組んだ形、音は WebAudio の合成です(文字だけ Google Fonts を読み込みます)。
 
 ```
@@ -52,7 +54,7 @@ web/src/
   game/   ゲーム本体。画面にも音にも依存しない
     rooms/   38 部屋の設計図 (土地ごとに 1 ファイル)
     player.js  foes.js  bosses.js  entities.js  tuning.js
-  gfx/    描画
+  gfx/    描画 (renderer.js = WebGL2、flat.js = Canvas)
   ui/     題字・HUD・地図・会話・店・設定
 web/tests/
 ```
