@@ -2,6 +2,7 @@ import { loadPrismWorld } from './engine/pdmbLoader.js';
 import { PrismWorldMap } from './engine/worldMap.js';
 import { PrismGame } from './engine/game.js';
 import { ABILITY } from './engine/player.js';
+import { bindTouchControls } from './engine/input.js';
 
 const $ = (id) => document.getElementById(id);
 
@@ -71,12 +72,23 @@ async function boot() {
     populateCppInspector(world.meta);
 
     let game = null;
+    let releaseTouch = () => {};
+    const touchControls = $('touch-controls');
+    const syncTouch = () => {
+      const available = game?.mode === 'play' && !game.atlasOpen && !game.drawerOpen;
+      touchControls.hidden = !available;
+      document.body.classList.toggle('play-controls-ready', Boolean(available));
+    };
     const atlasOverlay = $('atlas-overlay');
     const toggleAtlas = (open) => {
       const next = typeof open === 'boolean' ? open : !atlasOverlay.classList.contains('is-open');
       atlasOverlay.classList.toggle('is-open', next);
       atlasOverlay.setAttribute('aria-hidden', String(!next));
-      if (game) game.atlasOpen = next;
+      if (game) {
+        game.clearInput();
+        game.atlasOpen = next;
+        syncTouch();
+      }
     };
 
     const worldMap = new PrismWorldMap(
@@ -102,12 +114,17 @@ async function boot() {
         btn.classList.toggle('is-active', mode === 'orbit');
         btn.textContent = mode === 'orbit' ? '2D操作へ [V]' : '3D俯瞰 [V]';
         $('controls-hint').style.opacity = mode === 'orbit' ? '0.45' : '1';
+        syncTouch();
       },
       onInventoryChange: (inv, count) => updateInventoryHud(inv, count),
       onItemToast: (kicker, title, desc) => showItemToast(kicker, title, desc),
+      onInputReset: () => releaseTouch(),
       onToggleAtlas: () => toggleAtlas(),
       onCloseAtlas: () => toggleAtlas(false),
     });
+
+    releaseTouch = bindTouchControls(touchControls, game.input);
+    syncTouch();
 
     // Expose debug handle for automated verification & future Wasm integration testing
     window.__PRISM__ = { game, world, worldMap };
@@ -124,6 +141,9 @@ async function boot() {
       drawer.classList.toggle('is-open', next);
       drawer.setAttribute('aria-hidden', String(!next));
       $('btn-drawer-toggle').setAttribute('aria-expanded', String(next));
+      game.clearInput();
+      game.drawerOpen = next;
+      syncTouch();
     };
     $('btn-drawer-toggle').addEventListener('click', () => toggleDrawer());
     $('btn-drawer-close').addEventListener('click', () => toggleDrawer(false));

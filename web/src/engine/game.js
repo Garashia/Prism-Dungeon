@@ -13,6 +13,7 @@ import {
 } from '../shaders/prismShaders.js';
 import { PrismPlayer, ABILITY } from './player.js';
 import { PrismEffects } from './effects.js';
+import { PrismInput, KEY_ACTIONS } from './input.js';
 
 export class PrismGame {
   constructor(canvas, world, worldMap, callbacks = {}) {
@@ -24,6 +25,8 @@ export class PrismGame {
 
     this.mode = 'play'; // 'play' (2D side-scroll) | 'orbit' (free 3D inspect)
     this.atlasOpen = false;
+    this.drawerOpen = false;
+    this.touchDevice = window.matchMedia('(any-pointer: coarse)').matches;
     this.lastRoomId = -1;
     this.time = 0;
 
@@ -33,7 +36,7 @@ export class PrismGame {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.touchDevice ? 1.25 : 2));
     this.renderer.setSize(window.innerWidth, window.innerHeight);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.06;
@@ -93,6 +96,9 @@ export class PrismGame {
 
     // Player & Effects
     this.player = new PrismPlayer(this.meta, this.scene);
+    this.input = new PrismInput(this.player.input, () => this.mode === 'play' && !this.atlasOpen && !this.drawerOpen, (action) => {
+      if (action !== 'down') this.heroIntroHold = 0;
+    });
     this.effects = new PrismEffects(this.meta, this.scene);
 
     // Subtle glowing sky gradient backdrop dome behind the entire colossal cavern
@@ -180,15 +186,24 @@ export class PrismGame {
     return new THREE.LineSegments(geo, new THREE.LineBasicMaterial({ vertexColors: true }));
   }
 
+  clearInput() {
+    this.input.clear();
+    this.callbacks.onInputReset?.();
+  }
+
   bindEvents() {
     window.addEventListener('resize', () => this.onResize());
+    window.addEventListener('blur', () => this.clearInput());
+    document.addEventListener('visibilitychange', () => {
+      if (document.hidden) this.clearInput();
+    });
 
     window.addEventListener('keydown', (e) => {
-      if (e.repeat && ['Space', 'KeyV', 'KeyM', 'Tab', 'Escape'].includes(e.code)) return;
-
+      if (e.target instanceof HTMLElement && e.target.matches('input, textarea, select, [contenteditable=true]')) return;
       if (e.code === 'KeyM' || e.code === 'Tab') {
+        if (this.drawerOpen) return;
         e.preventDefault();
-        this.callbacks.onToggleAtlas?.();
+        if (!e.repeat) this.callbacks.onToggleAtlas?.();
         return;
       }
       if (e.code === 'Escape' && this.atlasOpen) {
@@ -196,64 +211,17 @@ export class PrismGame {
         return;
       }
       if (e.code === 'KeyV') {
-        this.toggleCameraMode();
+        if (!e.repeat && !this.atlasOpen && !this.drawerOpen) this.toggleCameraMode();
         return;
       }
-      if (this.mode === 'orbit' || this.atlasOpen) return;
-
-      switch (e.code) {
-        case 'KeyA':
-        case 'ArrowLeft':
-          this.player.input.left = true;
-          this.heroIntroHold = 0;
-          break;
-        case 'KeyD':
-        case 'ArrowRight':
-          this.player.input.right = true;
-          this.heroIntroHold = 0;
-          break;
-        case 'KeyS':
-        case 'ArrowDown':
-          this.player.input.down = true;
-          break;
-        case 'Space':
-        case 'KeyW':
-        case 'ArrowUp':
-          e.preventDefault();
-          this.player.input.jumpHeld = true;
-          this.player.input.jumpJustPressed = true;
-          this.heroIntroHold = 0;
-          break;
-        case 'ShiftLeft':
-        case 'ShiftRight':
-        case 'KeyK':
-        case 'KeyX':
-          this.player.input.dashJustPressed = true;
-          this.heroIntroHold = 0;
-          break;
-      }
+      const action = KEY_ACTIONS[e.code];
+      if (!action || !this.input.canPlay()) return;
+      e.preventDefault();
+      if (!e.repeat) this.input.press('key:' + e.code, action);
     });
 
     window.addEventListener('keyup', (e) => {
-      switch (e.code) {
-        case 'KeyA':
-        case 'ArrowLeft':
-          this.player.input.left = false;
-          break;
-        case 'KeyD':
-        case 'ArrowRight':
-          this.player.input.right = false;
-          break;
-        case 'KeyS':
-        case 'ArrowDown':
-          this.player.input.down = false;
-          break;
-        case 'Space':
-        case 'KeyW':
-        case 'ArrowUp':
-          this.player.input.jumpHeld = false;
-          break;
-      }
+      if (KEY_ACTIONS[e.code]) this.input.release('key:' + e.code);
     });
   }
 
@@ -284,6 +252,7 @@ export class PrismGame {
 
   toggleCameraMode(forceMode = null) {
     const next = forceMode || (this.mode === 'play' ? 'orbit' : 'play');
+    this.clearInput();
     this.mode = next;
     this.controls.enabled = next === 'orbit';
     if (next === 'orbit') {
@@ -295,6 +264,7 @@ export class PrismGame {
   }
 
   viewEntireWorld3D() {
+    this.clearInput();
     this.mode = 'orbit';
     this.controls.enabled = true;
     // Frame all 40 rooms spanning x:-178..438, y:-108..182 in glorious 3D with margin!
@@ -305,6 +275,7 @@ export class PrismGame {
   }
 
   teleportToRoom(room) {
+    this.clearInput();
     const tx = (room.x0 + room.x1) * 0.5;
     const ty = room.y0 + (room.y1 - room.y0) * 0.42;
     this.player.teleport(room.id === 0 ? this.meta.spawn[0] : tx, room.id === 0 ? this.meta.spawn[1] : ty);
@@ -437,16 +408,16 @@ export class PrismGame {
 
     // Iconic Dawn Terrace composition when starting so the first screen mirrors the reference image!
     let targetX, targetY, camZ, camYOff;
-    if (this.heroIntroHold > 0 && this.player.currentRoomId === 0) {
+    if (this.heroIntroHold > 0 && this.player.currentRoomId === 0 && this.camera.aspect >= 0.85) {
       targetX = 44.5;
       targetY = 17.6;
       camZ = 60.5;
       camYOff = -1.2;
     } else {
-      const lookAhead = this.player.facing * 4.5;
+      const lookAhead = this.player.facing * 4.5 * Math.min(1, this.camera.aspect);
       targetX = this.player.x + lookAhead;
       targetY = this.player.y + 4.0;
-      camZ = 32.0;
+      camZ = 32.0 * Math.max(1, 0.75 / this.camera.aspect);
       camYOff = 0.8;
     }
 
@@ -466,7 +437,7 @@ export class PrismGame {
     this.lastStamp = now;
     this.time += dt;
 
-    this.player.update(dt, this.mode === 'orbit' || this.atlasOpen);
+    this.player.update(dt, this.mode === 'orbit' || this.atlasOpen || this.drawerOpen);
     this.checkPoisAndShortcuts();
     if (this.player.currentRoomId !== this.lastRoomId) {
       this.handleRoomChange(this.player.currentRoomId, true);

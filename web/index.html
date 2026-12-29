@@ -2,7 +2,7 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>虹晶の迷宮 — Prism Dungeon (C++ / Three.js 2.5D Metroidvania)</title>
     <link
       rel="icon"
@@ -112,6 +112,19 @@
       <span><kbd>M</kbd> 全体図</span>
     </footer>
 
+    <!-- Touch controls: independent pointers support move + jump/dash together. -->
+    <div id="touch-controls" class="touch-controls" aria-label="タッチ操作" hidden>
+      <div class="touch-cluster" role="group" aria-label="移動">
+        <button type="button" data-action="left" aria-label="左へ移動">◀</button>
+        <button type="button" data-action="right" aria-label="右へ移動">▶</button>
+        <button type="button" data-action="down" aria-label="橋から降りる">▼</button>
+      </div>
+      <div class="touch-cluster" role="group" aria-label="アクション">
+        <button type="button" data-action="dash" aria-label="プリズムダッシュ">疾光</button>
+        <button type="button" data-action="jump" aria-label="ジャンプ">跳躍</button>
+      </div>
+    </div>
+
     <!-- Collapsible Inspector Drawer (C++ pipeline stats, unlock all, camera presets) -->
     <aside id="inspector-drawer" class="inspector-drawer" aria-hidden="true">
       <div class="drawer-header">
@@ -166,7 +179,7 @@
         <div class="atlas-head">
           <div>
             <h2>虹晶の迷宮 — 全体アトラス</h2>
-            <p class="atlas-sub">部屋をクリックするとその地点へ即時転移できます（全40部屋・7バイオーム）</p>
+            <p class="atlas-sub">部屋をタップ／クリックするとその地点へ即時転移できます（全40部屋・7バイオーム）</p>
           </div>
           <button id="btn-atlas-close" class="hud-btn" type="button">閉じる [M / Esc]</button>
         </div>
