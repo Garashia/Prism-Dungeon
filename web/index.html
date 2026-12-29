@@ -2,199 +2,57 @@
 <html lang="ja">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>虹晶の迷宮 — Prism Dungeon (C++ / Three.js 2.5D Metroidvania)</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
+    <title>虹晶の迷宮 — Prism Dungeon</title>
+    <meta name="description" content="色を奪われた迷宮を、晶刃ひとつで取り戻す。ブラウザで遊べる探索アクション(メトロイドヴァニア)。" />
+    <meta name="theme-color" content="#0b0712" />
     <link
       rel="icon"
       type="image/svg+xml"
-      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ffe6a8'/%3E%3Cstop offset='.5' stop-color='%23ef7ab5'/%3E%3Cstop offset='1' stop-color='%234debe2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='32,4 58,32 32,60 6,32' fill='url(%23g)'/%3E%3C/svg%3E"
-    />
-    <meta
-      name="description"
-      content="C++20で生成した40部屋・7バイオームの巨大な3Dメトロイドヴァニア迷宮をThree.jsの虹色オパールシェーダーで描画し、2D操作で探索できる2.5Dマップデモ。"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ffe6a8'/%3E%3Cstop offset='.5' stop-color='%23ef7ab5'/%3E%3Cstop offset='1' stop-color='%234debe2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='32,4 52,32 32,60 12,32' fill='url(%23g)'/%3E%3C/svg%3E"
     />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Noto+Sans+JP:wght@300;400;500;700&family=Shippori+Mincho:wght@500;700&display=swap"
+      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@500;700&display=swap"
       rel="stylesheet"
     />
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
   <body>
-    <canvas id="prism-canvas" aria-label="Prism Dungeon 3D Metroidvania Canvas"></canvas>
-
-    <!-- Loading veil -->
-    <div id="loading-overlay" class="loading-overlay">
-      <div class="loading-inner">
-        <div class="loading-crystal"></div>
-        <h1 class="loading-title">虹晶の迷宮</h1>
-        <p class="loading-sub">PRISM DUNGEON</p>
-        <p id="loading-status" class="loading-status">C++生成バイナリ (PDMB) を読込中…</p>
-      </div>
-    </div>
-
-    <!-- Top-left minimal location plate -->
-    <header id="hud-location" class="hud-plate hud-location" aria-live="polite">
-      <div class="hud-eyebrow" id="biome-label">暁の段丘 · DAWN TERRACE</div>
-      <div class="hud-room-row">
-        <span id="room-code" class="hud-code">R00</span>
-        <span id="room-name" class="hud-room-name">黎明の回廊</span>
-      </div>
-    </header>
-
-    <!-- Room transition subtle center-top banner -->
-    <div id="room-toast" class="room-toast" aria-hidden="true">
-      <div id="room-toast-biome" class="toast-biome"></div>
-      <div id="room-toast-name" class="toast-name"></div>
-    </div>
-
-    <!-- Acquisition notification toast -->
-    <div id="item-toast" class="item-toast" aria-hidden="true">
-      <div id="item-toast-kicker" class="item-toast-kicker">RELIC ACQUIRED</div>
-      <div id="item-toast-title" class="item-toast-title"></div>
-      <div id="item-toast-desc" class="item-toast-desc"></div>
-    </div>
-
-    <!-- Top-right minimap + quick actions -->
-    <aside class="hud-top-right">
-      <div class="minimap-shell" id="minimap-shell" title="クリックまたは M / Tab で全体マップ">
-        <canvas id="minimap-canvas" width="236" height="128"></canvas>
-        <div class="minimap-caption">
-          <span id="map-progress">1 / 40</span>
-          <span>MAP [M]</span>
-        </div>
-      </div>
-      <div class="quick-actions">
-        <button id="btn-mode-toggle" class="hud-btn" type="button" title="2Dプレイ / 3D自由カメラ切替 (V)">
-          3D俯瞰 [V]
-        </button>
-        <button id="btn-overview" class="hud-btn" type="button" title="全40部屋を3Dで鳥瞰">
-          全体3D
-        </button>
-        <button id="btn-drawer-toggle" class="hud-btn" type="button" aria-expanded="false">
-          設定・情報
-        </button>
-      </div>
-    </aside>
-
-    <!-- Bottom-left ability crystals & keys -->
-    <section class="hud-bottom-left" aria-label="所持レリックと鍵晶">
-      <div class="relic-strip">
-        <div class="relic-chip" id="chip-dash" title="プリズムダッシュ (Shift / K / X)">
-          <span class="chip-gem gem-dash"></span><span>疾光</span>
-        </div>
-        <div class="relic-chip" id="chip-wing" title="オパールウィング (二段跳び)">
-          <span class="chip-gem gem-wing"></span><span>蒼翼</span>
-        </div>
-        <div class="relic-chip" id="chip-claw" title="晶壁の鉤爪 (壁蹴り)">
-          <span class="chip-gem gem-claw"></span><span>爪晶</span>
-        </div>
-        <div class="relic-chip" id="chip-phase" title="屈折フェイズ (封門透過)">
-          <span class="chip-gem gem-phase"></span><span>屈折</span>
-        </div>
-      </div>
-      <div class="key-strip">
-        <span class="key-pip" id="key-coral" title="暁紅の鍵晶"></span>
-        <span class="key-pip" id="key-astral" title="天光の鍵晶"></span>
-        <span class="key-pip" id="key-abyss" title="深根の鍵晶"></span>
-        <span class="key-label" id="shard-count">収集 0/13</span>
-      </div>
-    </section>
-
-    <!-- Bottom-right compact controls whisper -->
-    <footer class="hud-bottom-right" id="controls-hint">
-      <span><kbd>A</kbd><kbd>D</kbd> 移動</span>
-      <span><kbd>Space</kbd> 跳躍</span>
-      <span><kbd>Shift</kbd> ダッシュ</span>
-      <span><kbd>S</kbd> 降りる</span>
-      <span><kbd>V</kbd> 3D視点</span>
-      <span><kbd>M</kbd> 全体図</span>
-    </footer>
-
-    <!-- Touch controls: independent pointers support move + jump/dash together. -->
-    <div id="touch-controls" class="touch-controls" aria-label="タッチ操作" hidden>
-      <div class="touch-cluster" role="group" aria-label="移動">
-        <button type="button" data-action="left" aria-label="左へ移動">◀</button>
-        <button type="button" data-action="right" aria-label="右へ移動">▶</button>
-        <button type="button" data-action="down" aria-label="橋から降りる">▼</button>
-      </div>
-      <div class="touch-cluster" role="group" aria-label="アクション">
-        <button type="button" data-action="dash" aria-label="プリズムダッシュ">疾光</button>
-        <button type="button" data-action="jump" aria-label="ジャンプ">跳躍</button>
-      </div>
-    </div>
-
-    <!-- Collapsible Inspector Drawer (C++ pipeline stats, unlock all, camera presets) -->
-    <aside id="inspector-drawer" class="inspector-drawer" aria-hidden="true">
-      <div class="drawer-header">
-        <h2>迷宮インスペクタ</h2>
-        <button id="btn-drawer-close" class="icon-close" type="button" aria-label="閉じる">×</button>
-      </div>
-
-      <div class="drawer-section">
-        <div class="section-title">探索モード</div>
-        <div class="drawer-btn-grid">
-          <button id="btn-preset-hero" class="drawer-btn" type="button">黎明の回廊へ戻る</button>
-          <button id="btn-preset-boss" class="drawer-btn" type="button">虹冠の王座へ転移</button>
-          <button id="btn-unlock-all" class="drawer-btn accent" type="button">全能力・鍵晶を解放</button>
-          <button id="btn-reveal-map" class="drawer-btn" type="button">全マップ開示</button>
-        </div>
-      </div>
-
-      <div class="drawer-section">
-        <div class="section-title">3D表現オプション</div>
-        <label class="toggle-row">
-          <span>前景の黒岩アーチ (Z+)</span>
-          <input type="checkbox" id="chk-foreground" checked />
-        </label>
-        <label class="toggle-row">
-          <span>光芒・ドリップ演出</span>
-          <input type="checkbox" id="chk-fx" checked />
-        </label>
-        <label class="toggle-row">
-          <span>背景大聖堂レイヤー (Z-)</span>
-          <input type="checkbox" id="chk-background" checked />
-        </label>
-        <label class="toggle-row">
-          <span>2D当たり判定デバッグ線</span>
-          <input type="checkbox" id="chk-colliders" />
-        </label>
-      </div>
-
-      <div class="drawer-section">
-        <div class="section-title">C++20 生成パイプライン</div>
-        <dl class="stat-list" id="cpp-stats"></dl>
-      </div>
-
-      <div class="drawer-section">
-        <div class="section-title">到達可能性ソルバー検証</div>
-        <ol class="solver-log" id="solver-log"></ol>
-      </div>
-    </aside>
-
-    <!-- Full-screen Interactive Atlas Map Overlay -->
-    <div id="atlas-overlay" class="atlas-overlay" aria-hidden="true">
-      <div class="atlas-frame">
-        <div class="atlas-head">
-          <div>
-            <h2>虹晶の迷宮 — 全体アトラス</h2>
-            <p class="atlas-sub">部屋をタップ／クリックするとその地点へ即時転移できます（全40部屋・7バイオーム）</p>
+    <div id="app" data-device="key">
+      <main id="stage">
+        <canvas id="view" aria-label="虹晶の迷宮 ゲーム画面"></canvas>
+        <div id="hud" aria-hidden="true">
+          <div class="vitals">
+            <div class="hp"></div>
+            <div class="light"><i class="fill"></i><i class="mark"></i></div>
+            <div class="shards"><i></i><span>0</span></div>
           </div>
-          <button id="btn-atlas-close" class="hud-btn" type="button">閉じる [M / Esc]</button>
+          <div class="boss"><span></span><div><i></i><b></b></div></div>
+          <p class="hint"></p>
+          <div class="place"><b></b><i></i><span></span></div>
+          <div class="foe-name"><i></i><b></b></div>
+          <p class="toast" role="status"></p>
         </div>
-        <canvas id="atlas-canvas" width="1120" height="580"></canvas>
-        <div class="atlas-legend">
-          <span><i class="dot dot-coral"></i> 疾光封門</span>
-          <span><i class="dot dot-wing"></i> 蒼翼高段</span>
-          <span><i class="dot dot-claw"></i> 爪晶縦穴</span>
-          <span><i class="dot dot-phase"></i> 屈折封門</span>
-          <span><i class="dot dot-tri"></i> 三鍵の聖門</span>
-          <span><i class="dot dot-short"></i> ショートカット</span>
+        <button id="prompt" type="button" tabindex="-1" hidden></button>
+      </main>
+      <div id="touch">
+        <div class="stick" data-stick><b><i></i></b></div>
+        <div class="acts">
+          <button type="button" tabindex="-1" data-act="light"><span>光</span></button>
+          <button type="button" tabindex="-1" data-act="dash"><span>駆</span></button>
+          <button type="button" tabindex="-1" data-act="attack"><span>斬</span></button>
+          <button type="button" tabindex="-1" data-act="jump"><span>跳</span></button>
+        </div>
+        <div class="sys">
+          <button type="button" tabindex="-1" data-menu="map" aria-label="地図"><svg viewBox="0 0 24 24"><path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14" /></svg></button>
+          <button type="button" tabindex="-1" data-menu="pause" aria-label="メニュー"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></svg></button>
         </div>
       </div>
+      <div id="screens"></div>
     </div>
-
+    <noscript>このゲームは JavaScript を使います。</noscript>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

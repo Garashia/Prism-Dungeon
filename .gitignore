@@ -1,15 +1,9 @@
-# C++ build artifacts
-cpp/build/
-cpp/build-*/
-*.o
-*.a
-
-# Web dependencies & build output
+# 依存物とビルド出力
 web/node_modules/
 web/dist/
 *.log
 
-# OS / Editor
+# OS / エディタ
 .DS_Store
 .vscode/
 .idea/
