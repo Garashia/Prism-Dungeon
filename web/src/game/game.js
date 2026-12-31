@@ -22,6 +22,7 @@ import {
 } from './entities.js';
 import { Fx } from './fx.js';
 import { overlap, clamp, hashStr } from '../core/util.js';
+import { K, mix3 } from './colors.js';
 import { talkOpa, talkLira } from './story.js';
 
 const ENTS = {
@@ -170,6 +171,7 @@ export class Game {
     this.boss = null;
     this.beams = def.beams.map((b) => ({ ...b, off: b.off && !this.save.flags['beam:' + b.id] }));
     this.fx.clear();
+    this.fx.dustCol = mix3(this.pal.top, K.bone, 0.45);
     this.p.place(x, y);
     for (const e of def.ents) {
       if (e.t === 'foe') {
@@ -470,6 +472,7 @@ export class Game {
   spawnFoe(kind, x, y, o = {}) {
     const f = new FOES[kind](this, { id: 'sp' + Math.random(), kind, x, y, ...o });
     f.asleep = false;
+    f.spawned = true;
     this.foes.push(f);
     this.fx.burst(x, y - 0.6, [1, 0.32, 0.46], 16);
     return f;

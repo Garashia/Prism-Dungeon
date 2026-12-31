@@ -1,7 +1,9 @@
 import { FlatPen } from './flatpen.js';
 import { Rock, film, fbm, paintStrips } from './rock.js';
 import { backdrop, foreground, decorate } from './scenery.js';
-import { drawTraveler, Scarf } from './traveler.js';
+import { Hero } from './hero.js';
+import { drawFoe, drawShot } from './foes.js';
+import { bodyDt } from './motion.js';
 import { Rng, clamp, damp, smooth } from '../core/util.js';
 
 const PAR = [0.24, 0.48, 0.76],
@@ -28,7 +30,7 @@ export class FlatRenderer {
     this.ctx = canvas.getContext('2d', { alpha: false });
     if (!this.ctx) throw new Error('Canvas も使えません');
     this.pen = new FlatPen();
-    this.scarf = new Scarf();
+    this.hero = new Hero();
     this.quality = 1;
     this.maxPixels = 1.3e6;
     this.cache = new Map();
@@ -266,6 +268,8 @@ export class FlatRenderer {
     x.globalCompositeOperation = 'source-over';
   }
   draw(g, cam, time, dt, o = {}) {
+    const body = bodyDt(g, dt);
+    g.now = time;
     if (!g.room || !this.ready || !cam.vw) return;
     const x = this.ctx,
       def = g.room,
@@ -307,15 +311,13 @@ export class FlatRenderer {
     for (const e of g.drops) e.draw(P, g);
     for (const f of g.foes)
       if (!f.asleep && near(f)) {
-        P.flash = clamp(f.flash, 0, 1) * 0.85;
-        f.draw(P, g);
-        P.flash = 0;
+        drawFoe(P, f, g, body);
       }
     for (const z of g.zones) z.draw(P, g);
-    for (const s of g.shots) s.draw(P, g);
+    for (const s of g.shots) drawShot(P, s, g, body);
     if (!o.noPlayer) {
-      this.scarf.update(g.p, dt, time);
-      drawTraveler(P, g, this.scarf, time);
+      this.hero.update(g, dt, time);
+      this.hero.draw(P, g, time);
     }
     this.motes(P, cam, time, pal);
     g.fx.draw(P);

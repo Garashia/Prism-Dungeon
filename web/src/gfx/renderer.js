@@ -5,7 +5,9 @@ import { Ribbons } from './ribbon.js';
 import { buildSdf } from './sdf.js';
 import { backdrop, foreground, decorate } from './scenery.js';
 import * as S from './shaders.js';
-import { drawTraveler, Scarf } from './traveler.js';
+import { Hero } from './hero.js';
+import { drawFoe, drawShot } from './foes.js';
+import { bodyDt } from './motion.js';
 import { Rng, clamp, damp } from '../core/util.js';
 
 const PAR = [0.24, 0.48, 0.76],
@@ -105,7 +107,7 @@ export class Renderer {
     this.blu = program(gl, 'blur', FULL_VS, S.BLUR_FS);
     this.post = program(gl, 'post', FULL_VS, S.POST_FS);
     this.noise = texture(gl, NOISE, NOISE, { data: noiseData(), int: gl.R8, fmt: gl.RED, wrap: gl.REPEAT });
-    this.scarf = new Scarf();
+    this.hero = new Hero();
   }
   resize(w, h, dpr = 1) {
     this.cssW = w;
@@ -191,6 +193,8 @@ export class Renderer {
 
   /** g: Game, cam: {x,y,vw,vh}, o: 表示オプション */
   draw(g, cam, time, dt, o = {}) {
+    const body = bodyDt(g, dt);
+    g.now = time;
     if (this.lost || !g.room || !this.scene) return;
     const gl = this.gl,
       def = g.room,
@@ -269,15 +273,13 @@ export class Renderer {
     for (const e of g.drops) e.draw(P, g);
     for (const f of g.foes)
       if (!f.asleep && Math.abs(f.x - cam.x) < vw * 0.6 + 6) {
-        P.flash = clamp(f.flash, 0, 1) * 0.85;
-        f.draw(P, g);
-        P.flash = 0;
+        drawFoe(P, f, g, body);
       }
     for (const z of g.zones) z.draw(P, g);
-    for (const s of g.shots) s.draw(P, g);
+    for (const s of g.shots) drawShot(P, s, g, body);
     if (!o.noPlayer) {
-      this.scarf.update(g.p, dt, time);
-      drawTraveler(P, g, this.scarf, time);
+      this.hero.update(g, dt, time);
+      this.hero.draw(P, g, time);
     }
     this.motes(P, cam, time, pal, def);
     g.fx.draw(P);

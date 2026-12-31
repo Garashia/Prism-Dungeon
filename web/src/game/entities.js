@@ -1,3 +1,5 @@
+import { Spring } from '../gfx/motion.js';
+import { drawNpc } from '../gfx/npcs.js';
 import { T, moveX, moveY } from './level.js';
 import { MOVE, FRAGMENTS } from './tuning.js';
 import { overlap, clamp, damp, approach, hypot, TAU, Rng } from '../core/util.js';
@@ -352,7 +354,9 @@ export class Lever extends Ent {
       c = this.on ? K.gold : K.cyan;
     if (!this.air) p.cap(this.x, this.y, 0.13, this.x, y + 0.3, 0.07, K.ink2, 1, 0);
     p.glow(this.x, y, 1.5, c, this.on ? 0.25 : 0.4 + Math.sin(this.t * 3) * 0.1);
-    p.shard(this.x, y + 0.55, this.x, y - 0.55, 0.34, c, 1, 0.5);
+    const sw = this.ring > 0 ? Math.sin(this.ring * 26) * this.ring * 0.4 : 0,
+      wd = 0.34 * (this.ring > 0 ? Math.abs(Math.cos((1 - this.ring) ** 0.6 * 14)) * 0.8 + 0.2 : 1);
+    p.shard(this.x - sw, y + 0.55, this.x + sw, y - 0.55, wd, c, 1, 0.5);
     p.ring(this.x, y, 0.62 + Math.sin(this.t * 2) * 0.04, 0.05, c, 0.5);
     if (this.ring > 0) p.ring(this.x, y, 0.6 + (1 - this.ring) * 3, 0.08 * this.ring, [...c, this.ring], 1);
   }
@@ -440,51 +444,8 @@ export class Npc extends Ent {
   interact(g) {
     g.talk(this);
   }
-  draw(p) {
-    const { x, y, face: f } = this,
-      b = Math.sin(this.t * 1.8) * 0.04;
-    if (this.kind === 'opa') {
-      // 晶屑拾いのオパ: 大きな背負い籠の商人
-      p.glow(x, y - 1.5, 3, K.gold, 0.2);
-      p.quad(
-        x - f * 1.2,
-        y - 0.3,
-        x - f * 1.35,
-        y - 2.1 + b,
-        x - f * 0.25,
-        y - 2.3 + b,
-        x - f * 0.1,
-        y - 0.3,
-        0.1,
-        K.ink3,
-        1,
-        0.15,
-      );
-      for (let i = 0; i < 5; i++)
-        p.shard(
-          x - f * (0.4 + i * 0.2),
-          y - 2 + b,
-          x - f * (0.35 + i * 0.24),
-          y - 2.55 - (i % 2) * 0.3 + b,
-          0.13,
-          prism(i * 0.21 + this.t * 0.03),
-          1,
-          0.4,
-        );
-      p.quad(x - 0.6, y, x - 0.32, y - 1.15 + b, x + 0.32, y - 1.15 + b, x + 0.6, y, 0.12, K.ink, 1.2, 0);
-      p.circ(x + f * 0.08, y - 1.35 + b, 0.36, K.ink2, 1.2, 0);
-      p.cap(x + f * 0.1, y - 1.38 + b, 0.05, x + f * 0.32, y - 1.38 + b, 0.05, K.gold, 0, 0);
-      p.cap(x - f * 0.35, y - 1.66 + b, 0.07, x + f * 0.55, y - 1.6 + b, 0.05, K.ink, 1, 0);
-    } else {
-      // 灯守のリラ
-      p.glow(x + f * 0.75, y - 1.6 + b, 2.2, K.cyan, 0.45);
-      p.quad(x - 0.45, y, x - 0.16, y - 1.55 + b, x + 0.16, y - 1.55 + b, x + 0.45, y, 0.1, K.ink2, 1.2, 0.1);
-      p.circ(x, y - 1.75 + b, 0.25, K.ink, 1.2, 0);
-      p.shard(x - f * 0.05, y - 1.85 + b, x - f * 0.4, y - 2.4 + b, 0.12, K.ink2, 1, 0);
-      p.circ(x + f * 0.12, y - 1.76 + b, 0.05, K.cyan, 0, 0);
-      p.cap(x + f * 0.1, y - 1.2 + b, 0.05, x + f * 0.75, y - 1.95 + b, 0.04, K.ink, 1, 0);
-      p.shard(x + f * 0.75, y - 1.35 + b, x + f * 0.75, y - 1.85 + b, 0.15, K.cyan, 1, 0.4);
-    }
+  draw(p, g) {
+    drawNpc(p, this, g);
   }
 }
 
@@ -493,6 +454,7 @@ export class Bloom extends Ent {
   constructor(g, e) {
     super(g, e);
     this.sq = 0;
+    this.wob = new Spring(340, 9);
   }
   boing(g) {
     const p = g.p;
@@ -505,6 +467,8 @@ export class Bloom extends Ent {
     p.y = Math.min(p.y, this.y - 0.5);
     p.refresh();
     this.sq = 1;
+    this.wob.v = 0.62;
+    this.wob.s = 0;
     g.sfx('bloom');
     g.fx.burst(this.x, this.y - 0.6, g.pal.accent, 12);
   }
@@ -516,6 +480,7 @@ export class Bloom extends Ent {
   update(dt, g) {
     this.t += dt;
     this.sq = damp(this.sq, 0, 7, dt);
+    this.wob.step(dt);
     const p = g.p;
     if (
       p.ride < 0 &&
@@ -527,7 +492,7 @@ export class Bloom extends Ent {
   }
   draw(p, g) {
     const { x, y } = this,
-      s = 1 - this.sq * 0.6 + Math.sin(this.t * 2) * 0.03,
+      s = 1 - this.wob.v + Math.sin(this.t * 2) * 0.03,
       c = g.pal.accent;
     p.glow(x, y - 0.6, 1.9, c, 0.35 + this.sq * 0.4);
     for (let i = 0; i < 7; i++) {
@@ -535,7 +500,7 @@ export class Bloom extends Ent {
       p.shard(
         x,
         y,
-        x + Math.cos(a) * 1.05,
+        x + Math.cos(a) * (1.05 + this.wob.v * 0.35),
         y + Math.sin(a) * 0.95 * s - 0.05,
         0.2,
         mix3(c, K.bone, 0.2 + 0.1 * (i % 2)),

@@ -1,9 +1,6 @@
 import { moveX, moveY } from './level.js';
-import { overlap, clamp, damp, approach, hypot, sign, TAU } from '../core/util.js';
-import { K, mix3, prism } from './colors.js';
-
-const INK = K.ink,
-  INK2 = K.ink2;
+import { overlap, clamp, damp, approach, hypot, sign } from '../core/util.js';
+import { K } from './colors.js';
 
 /** 敵の共通部分: 物理・被弾・接触ダメージ */
 export class Foe {
@@ -34,7 +31,6 @@ export class Foe {
     this.gone = false;
     this.ground = false;
     this.wallHit = 0;
-    this.sqx = 1;
     this.asleep = true;
     Object.assign(this, o);
     this.maxHp = this.hp;
@@ -50,8 +46,7 @@ export class Foe {
   }
   set(st, k = 0) {
     this.st = st;
-    this.k = k;
-    this.st0 = this.t;
+    this.k = this.k0 = k; // k0 は構えの全長。見た目の側が進み具合を知るために使う
   }
   get cy() {
     return this.y - this.h / 2;
@@ -140,18 +135,15 @@ export class Foe {
   die(g) {
     this.gone = true;
     g.fx.death(this.x, this.cy, this.hw + this.h * 0.4);
+    g.fx.husk(this, g.p);
     g.sfx('kill');
     g.shake(0.2);
     g.spill(this.x, this.cy, this.value);
     g.killed(this);
   }
+  /** 個別の描画。無ければ gfx/foes.js の絵を使う (ボスはここを持つ) */
   draw() {}
 }
-
-const eye = (p, x, y, r = 0.09, c = K.foe) => {
-  p.glow(x, y, r * 6, c, 0.55);
-  p.circ(x, y, r, K.foeHot, 0, 0);
-};
 
 /** 晶虫: 足場を往復する。最初の敵。 */
 class Crawler extends Foe {
@@ -163,37 +155,6 @@ class Crawler extends Foe {
     if (this.hurtT > 0 || !this.ground) return;
     if (this.wallHit || this.ledge(g)) this.face *= -1;
     this.vx = this.face * this.sp;
-  }
-  draw(p) {
-    const { x, y, face: f } = this;
-    for (let i = 0; i < 4; i++) {
-      const a = Math.sin(this.t * 13 + i * 1.6),
-        lx = x + (i - 1.5) * 0.27;
-      p.cap(
-        lx,
-        y - 0.3,
-        0.06,
-        lx + a * 0.13,
-        y - 0.02 - Math.max(0, Math.cos(this.t * 13 + i * 1.6)) * 0.1,
-        0.04,
-        INK,
-        0.5,
-        0,
-      );
-    }
-    p.cap(x - 0.32, y - 0.38, 0.27, x + 0.32, y - 0.38, 0.27, INK, 1.3, 0.05);
-    for (let i = 0; i < 4; i++)
-      p.shard(
-        x - 0.4 + i * 0.25,
-        y - 0.42,
-        x - 0.5 + i * 0.27 - f * 0.12,
-        y - 1.0 - (i % 2) * 0.17,
-        0.14,
-        mix3(INK2, K.rose, 0.45),
-        1.3,
-        0.45,
-      );
-    eye(p, x + f * 0.46, y - 0.4, 0.08);
   }
 }
 
@@ -223,39 +184,6 @@ class Drifter extends Foe {
       this.vy = approach(this.vy, (dy / d) * sp * k, 8 * dt);
     }
   }
-  draw(p) {
-    const { x } = this,
-      y = this.cy;
-    p.glow(x, y, 1.7, K.foe, 0.4);
-    for (let i = 0; i < 5; i++) {
-      const a = this.t * 0.9 + (i * TAU) / 5,
-        w = 0.1 + 0.05 * Math.sin(this.t * 5 + i);
-      p.shard(
-        x + Math.cos(a) * 0.2,
-        y + Math.sin(a) * 0.2,
-        x + Math.cos(a) * (0.62 + w),
-        y + Math.sin(a) * (0.62 + w),
-        0.15,
-        mix3(INK2, K.rose, 0.35),
-        1.2,
-        0.5,
-      );
-    }
-    p.circ(x, y, 0.33, INK, 1.4, 0);
-    for (let i = 0; i < 3; i++)
-      p.cap(
-        x + (i - 1) * 0.15,
-        y + 0.25,
-        0.045,
-        x + (i - 1) * 0.2 - this.vx * 0.05 + Math.sin(this.t * 4 + i) * 0.08,
-        y + 0.75,
-        0.015,
-        INK2,
-        0.6,
-        0,
-      );
-    eye(p, x + this.face * 0.08, y, 0.11);
-  }
 }
 
 /** 群晶: 小さく速い。集団で来る。 */
@@ -282,17 +210,6 @@ class Swarm extends Foe {
       }
     }
     this.face = sign(this.vx);
-  }
-  draw(p) {
-    const { x } = this,
-      y = this.cy,
-      w = Math.sin(this.t * 38) * 0.22,
-      f = this.face;
-    p.glow(x, y, 0.9, K.foe, 0.4);
-    p.shard(x, y, x - f * 0.35, y - 0.32 - w, 0.12, [...K.rose, 0.7], 0.5, 0.7);
-    p.shard(x, y, x - f * 0.4, y + 0.02 - w, 0.1, [...K.rose, 0.7], 0.5, 0.7);
-    p.cap(x - f * 0.18, y, 0.09, x + f * 0.14, y, 0.13, INK, 1.2, 0);
-    p.circ(x + f * 0.18, y - 0.02, 0.05, K.foeHot, 0, 0);
   }
 }
 
@@ -325,40 +242,6 @@ class Hopper extends Foe {
       this.vx = 0;
     }
     if (this.st === 'air' && this.wallHit) this.vx = -this.wallHit * 2;
-  }
-  draw(p) {
-    const { x, y, face: f } = this,
-      c = this.st === 'crouch' ? 0.6 : this.st === 'air' ? 1.18 : 1 + Math.sin(this.t * 4) * 0.03;
-    const top = y - 0.55 * c;
-    for (const s of [-1, 1]) {
-      p.cap(x + s * 0.3, top, 0.09, x + s * 0.62, y - 0.42 * c - 0.1, 0.06, INK, 1, 0);
-      p.cap(
-        x + s * 0.62,
-        y - 0.42 * c - 0.1,
-        0.06,
-        x + s * (this.st === 'air' ? 0.4 : 0.5),
-        y + (this.st === 'air' ? 0.2 : 0),
-        0.04,
-        INK,
-        1,
-        0,
-      );
-    }
-    p.circ(x, top, 0.38, INK, 1.3, 0);
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i - 2) * 0.48;
-      p.shard(
-        x + Math.cos(a) * 0.2,
-        top + Math.sin(a) * 0.2,
-        x + Math.cos(a) * 0.8,
-        top + Math.sin(a) * 0.8,
-        0.13,
-        mix3(INK2, K.rose, 0.4),
-        1.3,
-        0.4,
-      );
-    }
-    eye(p, x + f * 0.2, top + 0.02, this.st === 'crouch' ? 0.13 : 0.08);
   }
 }
 
@@ -401,34 +284,8 @@ class Spitter extends Foe {
           g.addShot({ x: ox, y: oy, a, v: 6.5, r: 0.22 });
         }
       g.sfx('spit');
-      this.sq = 1;
       this.set('idle', 1.7);
     }
-  }
-  draw(p, g) {
-    const { x } = this,
-      base = this.dir < 0 ? this.y : this.y - this.h,
-      d = this.dir,
-      aim = this.st === 'aim' ? 1 - this.k / 0.5 : 0;
-    this.sq = damp(this.sq || 0, 0, 8, 0.016);
-    const hy = base + d * (0.75 - this.sq * 0.25 + aim * 0.12);
-    p.cap(x, base, 0.17, x + Math.sin(this.t * 1.7) * 0.06, hy, 0.12, INK, 1, 0);
-    for (let i = 0; i < 6; i++) {
-      const a = (d < 0 ? -Math.PI / 2 : Math.PI / 2) + (i - 2.5) * (0.42 - aim * 0.12);
-      p.shard(
-        x,
-        hy - d * 0.08,
-        x + Math.cos(a) * 0.72,
-        hy + Math.sin(a) * 0.62,
-        0.17,
-        mix3(mix3(INK2, g.pal.accent, 0.3), K.rose, 0.3),
-        1.3,
-        0.4,
-      );
-    }
-    p.circ(x, hy, 0.2, INK, 1, 0);
-    p.glow(x, hy + d * 0.15, 0.7 + aim, K.foe, 0.3 + aim * 0.6);
-    p.circ(x, hy + d * 0.12, 0.09 + aim * 0.09, K.foeHot, 0, 0);
   }
 }
 
@@ -469,46 +326,6 @@ class Lancer extends Foe {
       this.vx = approach(this.vx, 0, 24 * dt);
       if (this.k <= 0) this.set('walk', 0.5);
     }
-  }
-  draw(p) {
-    const { x, y, face: f } = this,
-      c = this.st === 'charge',
-      a = this.st === 'aim' ? 1 - this.k / 0.5 : c ? 1 : 0,
-      w = Math.sin(this.t * (c ? 30 : 8)) * 0.22,
-      lean = c ? 0.35 : this.st === 'rest' ? -0.12 : a * -0.15;
-    p.cap(x - 0.1, y - 0.6, 0.1, x + w, y, 0.07, INK, 1, 0);
-    p.cap(x + 0.1, y - 0.6, 0.1, x - w, y, 0.07, INK, 1, 0);
-    p.quad(
-      x - 0.38,
-      y - 0.5,
-      x - 0.3 + f * lean,
-      y - 1.35,
-      x + 0.3 + f * lean,
-      y - 1.35,
-      x + 0.38,
-      y - 0.5,
-      0.1,
-      INK,
-      1.4,
-      0.05,
-    );
-    p.shard(
-      x - f * 0.3 + f * lean,
-      y - 1.1,
-      x - f * 0.75 + f * lean,
-      y - 1.75,
-      0.2,
-      mix3(INK2, K.rose, 0.35),
-      1.3,
-      0.4,
-    );
-    p.circ(x + f * (0.08 + lean), y - 1.5, 0.23, INK, 1.3, 0);
-    p.shard(x + f * lean, y - 1.55, x - f * 0.25 + f * lean, y - 2.05, 0.1, mix3(INK2, K.rose, 0.4), 1.2, 0.4);
-    eye(p, x + f * (0.2 + lean), y - 1.5, 0.06 + a * 0.05);
-    const ly = y - 0.95;
-    p.cap(x - f * 0.5, ly + 0.05, 0.045, x + f * 0.9, ly, 0.045, INK2, 1, 0);
-    p.shard(x + f * 0.7, ly, x + f * (1.75 + a * 0.15), ly, 0.13, mix3(K.rose, K.foeHot, a), 1, 0.3);
-    if (a > 0) p.glow(x + f * 1.5, ly, 1.1, K.foe, a * 0.6);
   }
 }
 
@@ -567,24 +384,6 @@ class Mirror extends Foe {
       if (this.k <= 0) this.set('walk', 0.7);
     }
   }
-  draw(p) {
-    const { x, y, face: f } = this,
-      w = Math.sin(this.t * 7) * 0.16 * (Math.abs(this.vx) > 0.4 ? 1 : 0),
-      open = this.st === 'slash' || this.st === 'rest' ? 1 : this.st === 'wind' ? 0.5 : 0;
-    p.cap(x - 0.08, y - 0.6, 0.11, x + w - 0.12, y, 0.08, INK, 1, 0);
-    p.cap(x + 0.08, y - 0.6, 0.11, x - w + 0.12, y, 0.08, INK, 1, 0);
-    p.quad(x - 0.42, y - 0.35, x - 0.22, y - 1.3, x + 0.22, y - 1.3, x + 0.42, y - 0.35, 0.1, INK, 1.3, 0);
-    p.circ(x + f * 0.04, y - 1.45, 0.23, INK, 1.3, 0);
-    eye(p, x + f * 0.16, y - 1.46, 0.055);
-    const bx = x - f * 0.25,
-      by = y - 1.05,
-      a = this.st === 'wind' ? -2.3 : this.st === 'slash' ? 0.5 : 0.9;
-    p.shard(bx, by, bx + f * Math.cos(a) * 1.35, by + Math.sin(a) * 1.35, 0.11, mix3(K.rose, K.foeHot, open), 1, 0.3);
-    const sx = x + f * (0.62 - open * 0.75),
-      c = prism(this.t * 0.08 + 0.55); // 鏡の盾
-    p.shard(sx, y - 0.05, sx, y - 1.75, 0.3, mix3(c, K.bone, 0.45), 1.5, 0.85);
-    if (!open) p.glow(sx, y - 0.9, 1.2, K.violet, 0.3);
-  }
 }
 
 /** 雫蝠: 天井から急降下 */
@@ -626,25 +425,6 @@ class Bat extends Foe {
         this.face = sign(dx);
       }
     }
-  }
-  draw(p) {
-    const { x, face: f } = this,
-      y = this.cy,
-      h = this.st === 'hang',
-      w = h ? 0 : Math.sin(this.t * 20) * 0.35;
-    if (h) {
-      p.shard(x - 0.12, y - 0.35, x - 0.1, y + 0.5, 0.15, INK, 1.3, 0.1);
-      p.shard(x + 0.12, y - 0.35, x + 0.1, y + 0.5, 0.15, INK, 1.3, 0.1);
-      p.circ(x, y + 0.25, 0.05, K.foeHot, 0, 0);
-      return;
-    }
-    for (const s of [-1, 1]) {
-      p.tri(x + s * 0.1, y - 0.12, x + s * 0.95, y - 0.35 - w, x + s * 0.5, y + 0.28 - w * 0.4, 0.03, INK, 1.4, 0.15);
-    }
-    p.circ(x, y, 0.22, INK, 1.2, 0);
-    p.shard(x - 0.1, y - 0.1, x - 0.2, y - 0.45, 0.07, INK, 1, 0);
-    p.shard(x + 0.1, y - 0.1, x + 0.2, y - 0.45, 0.07, INK, 1, 0);
-    eye(p, x + f * 0.08, y, 0.06);
   }
 }
 
@@ -702,31 +482,6 @@ class Seer extends Foe {
       this.set('idle', 0.55);
     }
   }
-  draw(p) {
-    if (this.a < 0.05) return;
-    const { x } = this,
-      y = this.cy,
-      c = this.st === 'cast' ? 1 - this.k / 0.6 : 0,
-      s = this.a;
-    p.glow(x, y, 2, K.violet, 0.3 * s + c * 0.4);
-    p.tri(x - 0.42 * s, y + 0.1, x + 0.42 * s, y + 0.1, x + Math.sin(this.t * 2) * 0.12, y + 1.05, 0.05, INK, 1.3, 0.1);
-    p.circ(x, y - 0.1, 0.42 * s, INK, 1.4, 0);
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i - 2) * 0.5;
-      p.shard(
-        x + Math.cos(a) * 0.35 * s,
-        y - 0.1 + Math.sin(a) * 0.35 * s,
-        x + Math.cos(a) * 0.85 * s,
-        y - 0.1 + Math.sin(a) * (0.85 + c * 0.2) * s,
-        0.1,
-        mix3(INK2, K.violet, 0.5),
-        1.2,
-        0.5,
-      );
-    }
-    p.shard(x - 0.3 * s, y - 0.1, x + 0.3 * s, y - 0.1, 0.16 * (0.5 + c * 0.7), K.foeHot, 0, 0);
-    p.circ(x + this.face * 0.06, y - 0.1, 0.08, K.foe, 0, 0);
-  }
 }
 
 /** 根蟲: 地中を進み、足元から突き上げる */
@@ -773,39 +528,6 @@ class Burrower extends Foe {
         this.contact = false;
       }
     }
-  }
-  draw(p) {
-    const { x, y } = this,
-      u = this.up;
-    if (this.st === 'warn') p.glow(x, y, 1.6, K.foe, 0.6);
-    if (this.st === 'dig') p.glow(x, y, 0.9, K.foe, 0.22);
-    if (u < 0.03) return;
-    let px = x,
-      py = y + 0.3;
-    for (let i = 1; i <= 5; i++) {
-      const nx = x + Math.sin(this.t * 5 + i * 0.8) * 0.13 * i * 0.6,
-        ny = y + 0.3 - i * 0.38 * u;
-      p.cap(px, py, 0.42 - i * 0.03, nx, ny, 0.4 - i * 0.03, INK, 1.2, 0.1);
-      p.shard(nx - 0.25, ny + 0.05, nx - 0.62, ny - 0.12, 0.09, mix3(INK2, K.foe, 0.4), 1, 0.3);
-      p.shard(nx + 0.25, ny + 0.05, nx + 0.62, ny - 0.12, 0.09, mix3(INK2, K.foe, 0.4), 1, 0.3);
-      px = nx;
-      py = ny;
-    }
-    for (let i = 0; i < 5; i++) {
-      const a = -Math.PI / 2 + (i - 2) * 0.55;
-      p.shard(
-        px,
-        py - 0.1,
-        px + Math.cos(a) * 0.6 * u,
-        py - 0.1 + Math.sin(a) * 0.6 * u,
-        0.11,
-        mix3(K.rose, K.bone, 0.3),
-        1,
-        0.2,
-      );
-    }
-    p.glow(px, py - 0.2, 0.9, K.foe, 0.6 * u);
-    p.circ(px, py - 0.15, 0.13 * u, K.foeHot, 0, 0);
   }
 }
 
@@ -895,68 +617,6 @@ class Guard extends Foe {
       })
     )
       g.p.hurt(1, this.x, g);
-  }
-  draw(p) {
-    const { x, y, face: f } = this,
-      st = this.st,
-      w = Math.sin(this.t * 9) * 0.2 * (st === 'walk' ? Math.min(1, Math.abs(this.vx)) : 0),
-      ln = st === 'dash' ? 0.4 : st === 'dwind' || st === 'wind' ? -0.15 : 0,
-      hot = st === 'wind' || st === 'dwind' || st === 'jwind' ? 1 : 0;
-    p.cap(x - 0.1, y - 0.8, 0.12, x + w - 0.12, y, 0.08, INK, 1, 0);
-    p.cap(x + 0.1, y - 0.8, 0.12, x - w + 0.12, y, 0.08, INK, 1, 0);
-    p.quad(
-      x - 0.45 - f * 0.1,
-      y - 0.3,
-      x - 0.32 + f * ln,
-      y - 1.55,
-      x + 0.32 + f * ln,
-      y - 1.55,
-      x + 0.45 - f * 0.1,
-      y - 0.3,
-      0.1,
-      INK,
-      1.5,
-      0.05,
-    );
-    for (const s of [-1, 1])
-      p.shard(x + s * 0.2 + f * ln, y - 1.4, x + s * 0.62 + f * ln, y - 1.75, 0.16, mix3(INK2, K.gold, 0.4), 1.3, 0.4);
-    p.circ(x + f * (0.05 + ln), y - 1.78, 0.24, INK, 1.4, 0);
-    for (let i = -1; i <= 1; i++)
-      p.shard(
-        x + f * ln + i * 0.14,
-        y - 1.92,
-        x + f * ln + i * 0.24,
-        y - 2.4 + Math.abs(i) * 0.12,
-        0.08,
-        mix3(K.gold, K.bone, 0.3),
-        1,
-        0.4,
-      );
-    eye(p, x + f * (0.17 + ln), y - 1.78, 0.06 + hot * 0.05);
-    const a =
-        st === 'wind'
-          ? -2.2
-          : st === 'slash'
-            ? 0.35
-            : st === 'dash' || st === 'dwind'
-              ? 0
-              : st === 'jwind' || st === 'air'
-                ? -1.4
-                : 0.9,
-      bx = x + f * (0.3 + ln),
-      by = y - 1.15;
-    p.cap(x + f * ln, y - 1.35, 0.08, bx, by, 0.06, INK, 1, 0);
-    p.shard(
-      bx - f * Math.cos(a) * 0.3,
-      by - Math.sin(a) * 0.3,
-      bx + f * Math.cos(a) * 1.75,
-      by + Math.sin(a) * 1.75,
-      0.13,
-      mix3(K.gold, K.foeHot, 0.3 + hot * 0.6),
-      1,
-      0.35,
-    );
-    if (hot) p.glow(bx + f * Math.cos(a), by + Math.sin(a), 1.3, K.foe, 0.6);
   }
 }
 
