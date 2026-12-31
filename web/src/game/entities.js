@@ -409,7 +409,8 @@ export class Stele extends Ent {
   }
   interact(g) {
     g.save.read[this.id] = 1;
-    g.ui.dialog(Array.isArray(this.text) ? this.text : [this.text]);
+    g.focus = this;
+    g.ui.dialog(Array.isArray(this.text) ? this.text : [this.text], null, '', 'stele');
     g.sfx('read');
   }
   draw(p) {

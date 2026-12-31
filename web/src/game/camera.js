@@ -43,7 +43,11 @@ export class Camera {
     g.camSnap = false;
     // ボス戦では少し引いて、相手を画面に収める
     const zt = a ? clamp((a.x1 - a.x0) / this.bw, 1, Math.max(1.24, 27 / this.bw)) : 1;
-    this.zoom = snap ? zt : damp(this.zoom, zt, 2.4, dt);
+    // 話すあいだは二人に寄る
+    const f = a ? null : g.focus;
+    this.near = snap ? 0 : damp(this.near || 0, f ? 1 : 0, 3.4, dt);
+    const zoom = zt * (1 - this.near * 0.2);
+    this.zoom = snap ? zt : f || this.near > 0.02 ? zoom : damp(this.zoom, zt, 2.4, dt);
     this.vw = this.bw * this.zoom;
     this.vh = this.bh * this.zoom;
     const tl = p.face * 2.1 * (Math.abs(p.vx) > 1 || p.ride >= 0 ? 1 : 0.55),
@@ -52,6 +56,16 @@ export class Camera {
     this.ly = damp(this.ly, td, 3, dt);
     let tx = p.x + this.lx,
       ty = p.y - 2.1 + this.ly;
+    if (f) {
+      tx = (p.x + f.x) / 2;
+      ty = Math.min(p.y, f.y) - 1.2 + this.vh * 0.13;
+      if (g.aside) {
+        // 店や祠では、画面の空いている側に姿が来るようにずらす
+        const tall = this.vh > this.vw;
+        tx = f.x - (tall ? 0 : this.vw * 0.25);
+        ty = f.y - 1.4 + this.vh * (tall ? (this.vh > this.vw * 1.4 ? 0.29 : 0.1) : 0.02);
+      }
+    }
     if (a) {
       const m = this.vw / 2 - 2.5,
         b = g.boss.e;
@@ -63,8 +77,10 @@ export class Camera {
       tx = clamp(tx, p.x - m, p.x + m);
       ty = a.floor - this.vh * 0.36;
     }
-    tx = this.bound(tx, this.vw / 2, r.W);
-    ty = this.bound(ty, this.vh / 2, r.H);
+    if (!(f && g.aside)) {
+      tx = this.bound(tx, this.vw / 2, r.W);
+      ty = this.bound(ty, this.vh / 2, r.H);
+    }
     if (snap) {
       this.bx = tx;
       this.by = ty;

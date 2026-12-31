@@ -75,8 +75,17 @@ function fakeTouch() {
   base.parentElement = stick;
   const knob = node();
   stick.querySelector = (s) => (s === 'i' ? knob : base);
-  const btn = node({ dataset: { act: 'attack' } });
-  return { stick, btn, root: { ...node(), querySelector: () => stick, querySelectorAll: () => [btn] } };
+  const disc = (act, x) =>
+    node({ dataset: { act }, getBoundingClientRect: () => ({ left: x - 40, top: 260, width: 80, height: 80 }) });
+  const btn = disc('attack', 700),
+    jump = disc('jump', 800),
+    acts = node();
+  const root = {
+    ...node(),
+    querySelector: (s) => (s === '[data-stick]' ? stick : acts),
+    querySelectorAll: () => [btn, jump],
+  };
+  return { stick, btn, jump, acts, root };
 }
 const ev = (id, x, y) => ({ pointerId: id, clientX: x, clientY: y, preventDefault() {} });
 test('左の輪は触れた所が中心。もう片方の指で同時に斬れる', () => {
@@ -101,6 +110,22 @@ test('左の輪は触れた所が中心。もう片方の指で同時に斬れ�
   t.btn.h.pointerup(ev(2, 700, 300));
   assert.ok(!i.down('attack'));
   assert.equal(i.device, 'touch');
+});
+
+test('ボタンの外でも近ければ反応し、押したまま滑らせると隣に持ち替わる', () => {
+  const i = new Input(),
+    t = fakeTouch();
+  bindTouch(t.root, i);
+  t.acts.h.pointerdown(ev(3, 850, 320)); // 跳の縁から 14px ほど外
+  assert.ok(i.down('jump') && i.sample().jumpP);
+  t.acts.h.pointermove(ev(3, 762, 300)); // 二つの間では持ち替わらない
+  assert.ok(i.down('jump') && !i.down('attack'));
+  t.acts.h.pointermove(ev(3, 710, 300));
+  assert.ok(!i.down('jump') && i.sample().atkP);
+  t.acts.h.pointerup(ev(3, 710, 300));
+  assert.ok(!i.down('attack'));
+  t.acts.h.pointerdown(ev(4, 500, 300)); // 遠ければ無反応
+  assert.ok(!i.down('attack') && !i.down('jump'));
 });
 
 function fakePads(t) {
@@ -316,4 +341,31 @@ test('同じ接続スロットの別のパッドからは新しい入力を受�
   i.pollPad();
   const s = i.sample();
   assert.deepEqual([s.x, s.jump, s.jumpP], [1, true, true]);
+});
+
+test('メニューでは方向の押しっぱなしが送り続け、刻印はパッドの種類に合う', (t) => {
+  const set = fakePads(t),
+    i = new Input(),
+    calls = [];
+  let now = 0;
+  i.clock = () => now;
+  i.onMenu = (a, e) => {
+    calls.push(a + (e?.repeat ? '+' : ''));
+    return true;
+  };
+  set([pad(0, [13], [0, 0], { id: 'DualSense (Vendor: 054c)' })]);
+  i.pollPad();
+  now = 300;
+  i.pollPad();
+  now = 390;
+  i.pollPad();
+  now = 490;
+  i.pollPad();
+  assert.deepEqual(calls, ['down', 'down+', 'down+']);
+  assert.equal(i.kind, 'ps');
+  set([pad(0, [], [0, 0], { id: 'DualSense (Vendor: 054c)' })]);
+  i.pollPad();
+  now = 900;
+  i.pollPad();
+  assert.equal(calls.length, 3);
 });

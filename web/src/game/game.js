@@ -65,6 +65,8 @@ export const newSave = (easy = false) => ({
   bosses: {},
   done: false,
   room: 'D1',
+  hints: {},
+  pins: [],
 });
 
 export const NO_INPUT = {
@@ -157,7 +159,8 @@ export class Game {
 
   // ---- 部屋 ----
   enter(id, x, y) {
-    const def = WORLD.rooms[id];
+    const def = typeof id === 'string' ? WORLD.rooms[id] : id;
+    id = def.id;
     this.room = def;
     this.pal = BIOMES[def.biome];
     this.grid = new Grid(def);
@@ -704,19 +707,24 @@ export class Game {
     this.persist();
   }
   talk(n) {
+    this.focus = n;
     (n.kind === 'opa' ? talkOpa : talkLira)(this);
   }
 
   /** 達成率 (地図と結末の画面に出す) */
   completion() {
-    const s = this.save,
-      all = WORLD.items.length + Object.keys(BOSSES).length + WORLD.list.length;
-    const got =
+    return completion(this.save);
+  }
+}
+
+/** 達成率: 拾い物・ボス・訪れた部屋 */
+export function completion(s) {
+  const all = WORLD.items.length + Object.keys(BOSSES).length + WORLD.list.length,
+    got =
       WORLD.items.filter((i) => s.got[i.id]).length +
       Object.keys(s.bosses).length +
       WORLD.list.filter((r) => s.visited[r.id]).length;
-    return Math.floor((got / all) * 100);
-  }
+  return Math.floor((got / all) * 100);
 }
 
 const EDGE_OFF = { jumpP: false, atkP: false, dashP: false, lightP: false, dropP: false, useP: false };
