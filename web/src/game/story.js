@@ -1,5 +1,19 @@
 import { SHOP } from './world.js';
 
+/** 次に向かう場所。地図と「つづきから」で短く示す。リラの話と同じ順で進む。 */
+export function clue(s) {
+  const a = s.abil,
+    got = (f) => s.got['item:frag:' + f];
+  if (s.bosses.crown) return '迷宮に色が還った。まだ見ぬ部屋が、残っているかもしれない。';
+  if (!s.flags.metLira) return '灯のある広間を探す。';
+  if (!a.dash) return '東の橋の先、珊瑚の庭のいちばん高い所へ。';
+  if (!a.claw) return '広間の西の端、古い井戸の底へ。疾光で棘を渡る。';
+  if (!got('blue')) return '鍾乳の森の底、滴りの音が大きいほうへ。';
+  if (!a.refract) return '広間の左、二枚の壁に挟まれた煙突を登る。';
+  if (!got('violet')) return a.wing ? '根の底の、棘の昇路の奥へ。' : '蒼雫の湖畔の西、紫の帳の向こうへ。';
+  return '広間の真上、虹門で三つの色を捧げる。';
+}
+
 /** 灯守のリラ: 進み具合に応じて、次に向かう場所をそれとなく教える */
 export function talkLira(g) {
   const s = g.save,
@@ -48,7 +62,7 @@ export function talkLira(g) {
     l =
       g.frags() >= 3 ? ['三つ、揃ったんだね。', '虹門はこの真上。門の前で、捧げて。'] : ['まだ、色が足りないみたい。'];
   else l = ['見て。迷宮が、こんなに明るい。'];
-  g.ui.dialog(l, null, 'リラ');
+  g.ui.dialog(l, null, 'リラ', 'lira');
 }
 
 export function talkOpa(g) {
@@ -60,6 +74,7 @@ export function talkOpa(g) {
       ['おや、生きた客だ。オパと申します。', '晶屑はお持ちで? 迷宮の欠片は、わたしには何よりのごちそうでしてね。'],
       open,
       'オパ',
+      'opa',
     );
   } else open();
 }

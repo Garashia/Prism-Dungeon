@@ -5,6 +5,7 @@ import { Renderer } from './gfx/renderer.js';
 import { FlatRenderer } from './gfx/flat.js';
 import { Input, bindTouch } from './core/input.js';
 import { Audio } from './core/audio.js';
+import { Haptics } from './core/haptics.js';
 import { UI } from './ui/ui.js';
 import { clamp, lerp, smooth } from './core/util.js';
 
@@ -64,9 +65,10 @@ class Tour {
       g.p.step(dt, NO_INPUT, g);
       g.fx.update(dt);
     }
-    c.x = clamp(lerp(s.from[0], s.to[0], e), c.vw / 2, Math.max(c.vw / 2, g.room.W - c.vw / 2));
+    const a = c.vh > c.vw ? s.tall : null;
+    c.x = clamp(a ? a[0] : lerp(s.from[0], s.to[0], e), c.vw / 2, Math.max(c.vw / 2, g.room.W - c.vw / 2));
     c.y = clamp(
-      lerp(s.from[1], s.to[1], e),
+      a ? a[1] : lerp(s.from[1], s.to[1], e),
       Math.min(c.vh, g.room.H) / 2,
       Math.max(g.room.H - c.vh / 2, Math.min(c.vh, g.room.H) / 2),
     );
@@ -75,7 +77,9 @@ class Tour {
     return true;
   }
 }
-const TITLE = [{ room: 'D2', from: [38, 26], to: [38, 26], dur: 1, stand: [44.5, 24], face: 1, empty: true }];
+const TITLE = [
+  { room: 'D2', from: [33, 26], to: [33, 26], tall: [40.5, 22.5], dur: 1, stand: [44.5, 24], face: 1, empty: true },
+];
 const ENDING = [
   {
     room: 'S3',
@@ -106,29 +110,52 @@ const ENDING = [
   },
 ];
 
+/** 右手のボタンの中心。画面の右下からの距離 (px) */
+const BUTTONS = {
+  land: { jump: [64, 62], attack: [164, 70], dash: [70, 162], light: [168, 166], use: [256, 122] },
+  port: { jump: [60, 60], attack: [154, 74], dash: [66, 156], light: [158, 172], use: [66, 246] },
+};
+const DEFAULTS = () => {
+  const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  return {
+    music: 0.7,
+    sfx: 0.8,
+    size: 1,
+    hud: 'on',
+    shake: calm ? 0 : 1,
+    flash: calm ? 0 : 1,
+    calm: calm ? 1 : 0,
+    quality: 'auto',
+    text: 1,
+    guide: 1,
+    auto: 0,
+    buzz: 1,
+    btn: 1,
+    dim: 0.7,
+    pos: {},
+    easy: 0,
+  };
+};
+
 class App {
   constructor() {
     this.root = $('#app');
     this.stage = $('#stage');
     this.canvas = $('#view');
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    this.settings = {
-      music: 0.7,
-      sfx: 0.8,
-      shake: calm ? 0 : 1,
-      flash: calm ? 0 : 1,
-      quality: 'auto',
-      easy: 0,
-      ...read(KEY.set),
-    };
+    this.settings = { ...DEFAULTS(), ...read(KEY.set) };
     this.store = {
-      save: (s) => write(KEY.save, s),
+      save: (s) => {
+        write(KEY.save, s);
+        this.ui?.saved();
+      },
       load: () => {
         const s = read(KEY.save);
         return s && s.v === SAVE_VERSION && WORLD.rooms[s.spawn?.room] ? { ...newSave(), ...s } : null;
       },
     };
     this.input = new Input();
+    this.haptics = new Haptics(this.input);
+    this.input.onTouch = () => this.haptics.tap();
     this.audio = new Audio();
     this.rect = { w: 16, h: 9 };
     this.gfx = this.openGfx();
@@ -192,6 +219,8 @@ class App {
     this.ui?.plain();
   }
   paint(g, cam, dt, ms) {
+    // 大きさを変えると絵は消えるので、必ず描く前に決める
+    if (this.quality === 'auto' && !document.hidden) this.gfx.adapt(ms);
     try {
       this.gfx.draw(g, cam, this.time, dt, this.look(g));
       if (!this.checked && this.state === 'title' && this.time > 1.6) {
@@ -202,17 +231,21 @@ class App {
       if (this.plain) throw e;
       this.toPlain(e.message);
     }
-    if (this.quality === 'auto' && !document.hidden) this.gfx.adapt(ms);
   }
   resize() {
     const w = innerWidth,
       h = innerHeight,
       portrait = h > w * 1.05;
     this.root.classList.toggle('portrait', portrait);
+    if (this.portrait !== portrait) {
+      this.portrait = portrait;
+      this.applyButtons();
+    }
     if (portrait) this.root.style.setProperty('--deck', Math.round(clamp(h - w * 1.12, 236, h * 0.5)) + 'px');
     const r = this.stage.getBoundingClientRect();
     if (!r.width || !r.height) return;
     this.rect = { w: r.width, h: r.height };
+    this.lull = 4; // 間引いている最中でも、次は必ず描く
     this.gfx.resize(r.width, r.height, Math.min(devicePixelRatio || 1, 2));
     const a = r.width / r.height;
     this.cam.size(a);
@@ -222,6 +255,14 @@ class App {
     const s = this.settings,
       G = this.gfx;
     Object.assign(this.audio.vol, { music: s.music, sfx: s.sfx });
+    this.haptics.level = s.buzz;
+    const D = document.documentElement;
+    D.style.setProperty('--fs', s.size);
+    this.root.classList.toggle('calm', !!s.calm);
+    this.root.style.setProperty('--btn', s.btn);
+    this.root.style.setProperty('--dim', s.dim);
+    this.applyButtons();
+    this.ui.wake();
     this.audio.apply();
     this.cam.shakeScale = s.shake;
     if (this.quality !== s.quality) {
@@ -238,6 +279,24 @@ class App {
       g.persist();
     }
     write(KEY.set, { ...s, easy: 0 });
+  }
+  resetSettings() {
+    const easy = this.settings.easy;
+    this.settings = { ...DEFAULTS(), easy };
+    this.applySettings();
+  }
+  get side() {
+    return this.root.classList.contains('portrait') ? 'port' : 'land';
+  }
+  buttonPos(k) {
+    return this.settings.pos?.[this.side]?.[k] || BUTTONS[this.side][k];
+  }
+  applyButtons() {
+    for (const b of document.querySelectorAll('.acts [data-act]')) {
+      const [x, y] = this.buttonPos(b.dataset.act);
+      b.style.setProperty('--bx', x + 'px');
+      b.style.setProperty('--by', y + 'px');
+    }
   }
   setState(s) {
     this.state = s;
@@ -260,12 +319,13 @@ class App {
     this.audio.music('title');
   }
   play(save, easy = false) {
-    const g = (this.game = new Game({ ui: this.ui, sfx: (n, v) => this.audio.play(n, v), store: this.store })),
+    const g = (this.game = new Game({ ui: this.ui, sfx: (n, v) => this.ui.sfx(n, v), store: this.store })),
       fresh = !save;
     this.ui.popAll();
     this.ui.biome = null;
     this.ui.placeName = null;
-    this.ui.lastHp = 0;
+    this.ui.lastHp = undefined;
+    this.ui.wantN = undefined;
     this.tour = null;
     g.onEnter = (def) => {
       this.ui.entered(def);
@@ -280,6 +340,7 @@ class App {
     this.ui.hp(g);
     this.ui.shards();
     if (fresh) g.persist();
+    else this.ui.brief(g);
     this.input.clear();
   }
   ending(g) {
@@ -337,12 +398,25 @@ class App {
     }
     const g = this.tour ? this.tour.game : this.game,
       cam = this.tour ? this.tour.cam : this.cam;
-    this.paint(g, cam, dt, ms);
+    this.ui.tick(dt);
+    // 画面がメニューで覆われているあいだは、背後の描画を間引いて電池と熱を抑える
+    this.owed = (this.owed || 0) + dt;
+    if (this.ui.top()?.veil === 'deep' && (this.lull = ((this.lull || 0) + 1) % 5)) return;
+    this.paint(g, cam, Math.min(this.owed, 0.05), ms);
+    this.owed = 0;
   }
   update(dt) {
-    this.game.update(dt, this.input.sample());
+    const inp = this.input.sample();
+    if (this.settings.auto && this.input.down('attack')) {
+      this.beat = (this.beat || 0) - dt;
+      if (this.beat <= 0) {
+        inp.atkP = true;
+        this.beat = 0.1;
+      }
+    } else this.beat = 0;
+    this.game.update(dt, inp);
     this.cam.update(this.game, dt, this.time);
-    this.ui.frame(this.game, this.cam, this.rect);
+    this.ui.frame(this.game, this.cam, this.rect, inp, dt);
   }
   /** 虹片を取り戻すほど、世界の色が濃くなる */
   look(g) {
@@ -362,7 +436,7 @@ try {
 } catch (e) {
   console.error(e);
   $('#screens').innerHTML =
-    '<section class="screen in veil"><div class="panel narrow"><h2>始められませんでした</h2><p>開き直しても同じなら、下の文を画面写真で知らせてください。</p><p class="why"></p><button type="button">開き直す</button></div></section>';
+    '<section class="screen in"><div class="sheet"><h2>始められませんでした</h2><p>開き直しても同じなら、下の文を画面写真で知らせてください。</p><p class="why"></p><button type="button">開き直す</button></div></section>';
   $('#screens .why').textContent = `${e?.name}: ${e?.message}`.slice(0, 600);
   $('#screens button').onclick = () => location.reload();
 }

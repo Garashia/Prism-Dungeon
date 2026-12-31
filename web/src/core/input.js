@@ -42,6 +42,14 @@ const PAD = {
   15: 'right',
 };
 export const ACTIONS = ['left', 'right', 'up', 'down', 'jump', 'attack', 'dash', 'light', 'use', 'map', 'pause'];
+const DIRS = ['up', 'down', 'left', 'right'];
+
+/** パッドの刻印の種類。表記を手もとに合わせるために使う。 */
+export function padKind(id = '') {
+  if (/054c|dualsense|dualshock|playstation|ps[345]/i.test(id)) return 'ps';
+  if (/057e|nintendo|joy-?con|switch/i.test(id)) return 'nin';
+  return 'xbox';
+}
 
 export class Input {
   constructor() {
@@ -49,6 +57,7 @@ export class Input {
     this.edge = new Map();
     this.pad = new Map();
     this.device = 'key';
+    this.kind = 'xbox';
     this.onMenu = null;
   }
   /** source ごとに押下を数えるので、同じ動作を二つの指やキーで重ねても離し忘れにならない */
@@ -80,7 +89,7 @@ export class Input {
       const tag = e.target?.tagName;
       if (tag === 'INPUT') return;
       this.setDevice('key');
-      if (this.onMenu?.(a, e)) {
+      if (this.onMenu?.(a, e, e.code)) {
         e.preventDefault();
         return;
       }
@@ -95,9 +104,10 @@ export class Input {
       if (this.pad.get(gp.index)?.id === gp.id) this.dropPad(gp.index);
     });
   }
-  setDevice(d) {
-    if (this.device !== d) {
+  setDevice(d, kind = this.kind) {
+    if (this.device !== d || (d === 'pad' && this.kind !== kind)) {
       this.device = d;
+      this.kind = kind;
       this.onDevice?.(d);
     }
   }
@@ -140,10 +150,26 @@ export class Input {
       this.pad.set(index, { id: gp.id, controls: now });
       for (const k in now)
         if (!prev[k]) {
-          this.setDevice('pad');
-          if (!this.onMenu?.(now[k])) this.press(prefix + k, now[k]);
+          this.setDevice('pad', padKind(gp.id));
+          if (!this.onMenu?.(now[k], null, k)) this.press(prefix + k, now[k]);
+          else if (DIRS.includes(now[k])) this.rep = { index, k, at: this.clock() + 380 };
         }
       for (const k in prev) if (!now[k]) this.release(prefix + k);
+    }
+    this.repeat();
+  }
+  clock() {
+    return globalThis.performance?.now?.() ?? 0;
+  }
+  /** メニューの中では、方向を押し続けると送り続ける */
+  repeat() {
+    const r = this.rep;
+    if (!r) return;
+    const a = this.pad.get(r.index)?.controls[r.k];
+    if (!a) this.rep = null;
+    else if (this.clock() >= r.at) {
+      if (this.onMenu?.(a, { repeat: true }, r.k)) r.at = this.clock() + 90;
+      else this.rep = null;
     }
   }
   /** ゲームへ渡す 1 フレーム分の入力 */
@@ -206,7 +232,7 @@ export function bindTouch(root, input) {
     stick.classList.remove('on');
   };
   stick.addEventListener('pointerdown', (e) => {
-    if (id !== null) return;
+    if (id !== null || input.tapAt?.(e)) return;
     e.preventDefault();
     input.setDevice('touch');
     id = e.pointerId;
@@ -226,23 +252,70 @@ export function bindTouch(root, input) {
     if (e.pointerId === id) move(e);
   });
   for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) stick.addEventListener(t, end);
-  for (const b of root.querySelectorAll('[data-act]')) {
-    b.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      input.setDevice('touch');
-      input.press('p' + e.pointerId, b.dataset.act);
-      b.classList.add('on');
-      try {
-        b.setPointerCapture(e.pointerId);
-      } catch {
-        /* 同上 */
-      }
-    });
-    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture'])
-      b.addEventListener(t, (e) => {
-        input.release('p' + e.pointerId);
-        b.classList.remove('on');
-      });
-  }
+  bindActs(root, input);
   root.addEventListener('contextmenu', (e) => e.preventDefault());
+}
+
+/**
+ * 右手のボタン。円の外を押しても近いボタンが反応し、
+ * 押したまま隣へ滑らせると、そのボタンに持ち替わる。
+ */
+function bindActs(root, input) {
+  const btns = [...root.querySelectorAll('[data-act]')],
+    held = new Map();
+  /** 円の縁からの距離 (内側は負) */
+  const off = (b, e) => {
+    const r = b.getBoundingClientRect();
+    if (!r.width || b.hidden) return 1e9;
+    return Math.hypot(e.clientX - r.left - r.width / 2, e.clientY - r.top - r.height / 2) - r.width / 2;
+  };
+  const near = (e) => btns.reduce((a, b) => (off(b, e) < (a ? off(a, e) : 1e9) ? b : a), null);
+  const take = (e, b) => {
+    const was = held.get(e.pointerId);
+    if (was === b) return;
+    if (was) {
+      input.release('p' + e.pointerId);
+      was.classList.remove('on');
+    }
+    held.set(e.pointerId, b);
+    input.press('p' + e.pointerId, b.dataset.act);
+    input.onTouch?.(b.dataset.act);
+    b.classList.add('on');
+  };
+  const down = (e, b, at) => {
+    if (!b) return;
+    e.preventDefault();
+    e.stopPropagation?.();
+    input.setDevice('touch');
+    take(e, b);
+    try {
+      at.setPointerCapture(e.pointerId);
+    } catch {
+      /* 合成イベントでは捕捉できない */
+    }
+  };
+  const move = (e) => {
+    const was = held.get(e.pointerId);
+    if (!was) return;
+    const b = near(e);
+    if (b && b !== was && off(b, e) < -4) take(e, b);
+  };
+  const up = (e) => {
+    const b = held.get(e.pointerId);
+    if (!b) return;
+    held.delete(e.pointerId);
+    input.release('p' + e.pointerId);
+    b.classList.remove('on');
+  };
+  const zone = root.querySelector('[data-acts]');
+  for (const n of zone ? [zone, ...btns] : btns) {
+    n.addEventListener('pointerdown', (e) => {
+      if (n !== zone) return down(e, n, n);
+      if (input.tapAt?.(e)) return;
+      const b = near(e);
+      if (b && off(b, e) < 34) down(e, b, zone);
+    });
+    n.addEventListener('pointermove', move);
+    for (const t of ['pointerup', 'pointercancel', 'lostpointercapture']) n.addEventListener(t, up);
+  }
 }

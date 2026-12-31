@@ -57,7 +57,8 @@ export class Player {
     this.anim = 0;
     this.landT = 0;
     this.runT = 0;
-    this.stepT = 0;
+    this.stepT = 0.8;
+    this.stepN = 0;
     this.fallV = 0;
   }
 
@@ -276,8 +277,12 @@ export class Player {
         }
       }
       this.runT += Math.abs(this.vx) * dt;
-      if (Math.abs(this.vx) > 2 && (this.stepT += Math.abs(this.vx) * dt) > 2.1) {
-        this.stepT = 0;
+      // 一歩の長さ。足が着く瞬間と足音が合うように、姿勢もこの値から決める
+      if (Math.abs(this.vx) > 0.8) this.stepT += Math.abs(this.vx) * dt;
+      else this.stepT = 0.8;
+      if (this.stepT > 1.65) {
+        this.stepT -= 1.65;
+        this.stepN++;
         g.sfx('step');
         g.fx.step(this);
       }

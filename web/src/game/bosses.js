@@ -3,9 +3,6 @@ import { Zone } from './entities.js';
 import { overlap, clamp, damp, approach, sign, TAU, lerp } from '../core/util.js';
 import { K, mix3, prism, FRAG_COL } from './colors.js';
 
-const INK = K.ink,
-  INK2 = K.ink2;
-
 class Boss extends Foe {
   constructor(g, e, o) {
     super(g, e, { boss: true, weight: 999, value: 60, bodyScale: 0.86, ...o });
@@ -36,6 +33,7 @@ class Boss extends Foe {
       if (this.dying <= 0) {
         this.gone = true;
         g.fx.death(this.x, this.cy, 4);
+        g.fx.husk(this, g.p, 1.6);
         g.flash(0.8);
         g.shake(0.8);
         g.sfx('bossDown');
@@ -94,7 +92,6 @@ export class CoralWarden extends Boss {
     this.name = '珊瑚守 コラリア';
     this.en = 'THE CORAL WARDEN';
     this.frag = 'red';
-    this.ln = 0;
   }
   think(dt, g) {
     const dx = this.dx(g),
@@ -199,85 +196,6 @@ export class CoralWarden extends Boss {
       this.vx = approach(this.vx, 0, 30 * dt);
       if (this.k <= 0) this.set('idle', 0.18);
     }
-  }
-  draw(p, g) {
-    const { x, y, face: f, st } = this,
-      ac = g.pal.accent;
-    const sq = st === 'hopw' ? 0.78 : st === 'hop' ? 1.12 : st === 'chw' ? 0.9 : 1 + Math.sin(this.t * 2.4) * 0.02;
-    this.ln = damp(this.ln, st === 'ch' ? 0.5 : st === 'chw' ? -0.3 : st === 'stun' ? -0.25 : 0, 10, 0.016);
-    const by = y - 1.15 * sq,
-      run = st === 'ch' ? 22 : 3,
-      am = st === 'ch' ? 0.35 : 0.06;
-    p.glow(x, by, 3.6, st === 'chw' || st === 'hopw' ? K.foe : ac, 0.25);
-    for (let i = 0; i < 4; i++) {
-      const lx = x + (i - 1.5) * 0.72,
-        a = Math.sin(this.t * run + i * 1.7) * am;
-      p.cap(lx, by + 0.2, 0.32, lx + a, y - 0.12, 0.2, INK, 1, 0);
-      p.shard(lx + a, y - 0.1, lx + a + f * 0.3, y, 0.1, K.rose, 1, 0.2);
-    }
-    p.cap(x - 0.75, by, 0.85 * sq, x + 0.75, by - 0.05, 0.9 * sq, INK, 1.6, 0.05);
-    for (let i = 0; i < 9; i++) {
-      const u = i / 8,
-        bx = x - 1.2 + u * 2.3,
-        h = 0.7 + Math.sin(u * 3.1) * 0.8 + (i % 2) * 0.25;
-      p.shard(
-        bx,
-        by - 0.4,
-        bx - f * 0.35 + Math.sin(this.t * 1.6 + i) * 0.04,
-        by - 0.5 - h,
-        0.2,
-        mix3(mix3(INK2, ac, 0.45), prism(u * 0.6 + this.t * 0.03), 0.35),
-        1.5,
-        0.4,
-      );
-    }
-    const hx = x + f * (1.35 + this.ln * 0.5),
-      hy = by + 0.05 + this.ln * 0.5;
-    p.circ(hx, hy, 0.55, INK, 1.5, 0);
-    for (const s of [0, 1]) {
-      const ox = hx + f * (0.05 - s * 0.35),
-        a = -0.65 + this.ln * 0.7;
-      let px = ox,
-        py = hy - 0.35,
-        an = -Math.PI / 2 + f * (0.9 + a);
-      for (let i = 0; i < 4; i++) {
-        const nx = px + Math.cos(an) * 0.42,
-          ny = py + Math.sin(an) * 0.42;
-        p.cap(px, py, 0.13 - i * 0.025, nx, ny, 0.105 - i * 0.025, mix3(ac, K.bone, 0.25 + i * 0.15), 1.4, 0.35);
-        if (i > 0)
-          p.shard(
-            px,
-            py,
-            px + Math.cos(an - f * 1.1) * 0.45,
-            py + Math.sin(an - f * 1.1) * 0.45,
-            0.07,
-            mix3(ac, K.bone, 0.4),
-            1,
-            0.35,
-          );
-        px = nx;
-        py = ny;
-        an += f * 0.22;
-      }
-    }
-    const e = st === 'stun' ? 0.05 : 0.11;
-    p.glow(hx + f * 0.25, hy - 0.05, 0.9, K.foe, 0.7);
-    p.circ(hx + f * 0.27, hy - 0.08, e, K.foeHot, 0, 0);
-    p.circ(hx + f * 0.02, hy - 0.16, e * 0.7, K.foeHot, 0, 0);
-    if (st === 'stun')
-      for (let i = 0; i < 3; i++) {
-        const a = this.t * 4 + (i * TAU) / 3;
-        p.shard(
-          hx + Math.cos(a) * 0.8 - 0.1,
-          hy - 1 + Math.sin(a) * 0.2,
-          hx + Math.cos(a) * 0.8 + 0.1,
-          hy - 1 + Math.sin(a) * 0.2,
-          0.09,
-          K.gold,
-          0,
-          0.3,
-        );
-      }
   }
 }
 
@@ -394,55 +312,6 @@ export class DripLord extends Boss {
       }
     }
   }
-  draw(p) {
-    const { x } = this,
-      y = this.cy - 0.3,
-      s = 1 + this.sq * 0.25 + Math.sin(this.t * 2.6) * 0.04,
-      h = 1 - this.sq * 0.25;
-    p.glow(x, y, 4, K.aqua, 0.4);
-    for (let i = 0; i < 8; i++) {
-      const u = (i - 3.5) / 3.5;
-      let px = x + u * 0.95 * s,
-        py = y + 0.35;
-      const L = this.st === 'sit' ? 0.12 : 0.36;
-      for (let j = 0; j < 5; j++) {
-        const nx = px + Math.sin(this.t * 2.3 + i * 0.9 + j * 0.7) * 0.13 - this.vx * 0.018 * j + u * 0.05,
-          ny = py + L;
-        p.cap(
-          px,
-          py,
-          0.11 - j * 0.018,
-          nx,
-          ny,
-          0.09 - j * 0.018,
-          mix3(INK2, mix3(K.aqua, prism(i / 8 + this.t * 0.05), 0.4), 0.3 + j * 0.14),
-          1,
-          0.3,
-        );
-        px = nx;
-        py = ny;
-      }
-      p.glow(px, py, 0.35, K.cyan, 0.5);
-    }
-    p.cap(x - 0.55 * s, y, 0.85 * h, x + 0.55 * s, y, 0.85 * h, [0.12, 0.13, 0.3, 0.96], 1.8, 0.25);
-    for (let i = 0; i < 7; i++) {
-      const u = (i - 3) / 3;
-      p.shard(
-        x + u * 0.95 * s,
-        y - 0.45 * h,
-        x + u * 1.35 * s,
-        y - (1.35 - Math.abs(u) * 0.55) * h,
-        0.17,
-        mix3(K.aqua, prism(i / 7 + this.t * 0.04), 0.5),
-        1.4,
-        0.4,
-      );
-    }
-    p.arc(x, y - 0.1, 1.05 * s, 0.35, Math.PI - 0.35, 0.1, [...K.cyan, 0.8], 0.6);
-    p.glow(x, y + 0.05, 1.3, K.foe, 0.6);
-    p.shard(x - 0.42, y + 0.05, x + 0.42, y + 0.05, 0.2, K.foeHot, 0, 0);
-    p.circ(x + clamp(this.face * 0.12, -0.1, 0.1), y + 0.05, 0.11, K.foe, 0, 0);
-  }
 }
 
 /** 鏡像: 一度だけ斬りかかって消える幻 */
@@ -457,7 +326,9 @@ class Phantom {
     this.gone = false;
     this.k = k;
     this.life = 0.5;
+    this.phantom = true;
   }
+  draw() {}
   update(dt, g) {
     this.t += dt;
     if (this.t < this.wait) return;
@@ -474,84 +345,6 @@ class Phantom {
       g.fx.burst(this.x, this.y - 0.9, K.violet, 14);
     }
   }
-  draw(p) {
-    const a = this.t < this.wait ? clamp(this.t / this.wait, 0, 1) * 0.75 : 0.9;
-    drawKnight(p, { x: this.x, y: this.y, face: this.face, t: this.t, st: this.t < this.wait ? 'dw' : 'dash', a });
-  }
-}
-
-function drawKnight(p, o) {
-  const { x, y, face: f, t, st, a = 1 } = o,
-    C = (c) => [c[0], c[1], c[2], a],
-    ph = a < 1;
-  const ink = ph ? mix3(INK, K.violet, 0.45) : INK,
-    ln = st === 'dash' ? 0.5 : st === 'dw' ? -0.2 : st === 'rest' ? 0.12 : 0,
-    air = st === 'leap' || st === 'dive' || st === 'hang';
-  const b = air ? 0 : Math.sin(t * 2) * 0.03;
-  p.glow(x, y - 1, 2.4, K.violet, 0.25 * a);
-  // 裾の長い外套
-  for (let i = 0; i < 4; i++) {
-    const w = Math.sin(t * 5 + i) * 0.08;
-    p.shard(
-      x - f * (0.1 + i * 0.13),
-      y - 1.35 + b,
-      x - f * (0.35 + i * 0.28 + ln * 1.5) + w,
-      y - 0.1 - i * 0.12 - Math.abs(ln) * 0.5,
-      0.2,
-      C(mix3(ink, prism(0.7 + i * 0.07), 0.16 + (ph ? 0.3 : 0))),
-      1.3,
-      0.3,
-    );
-  }
-  p.cap(x - 0.08 * f, y - 0.8, 0.11, x - f * (0.18 + Math.abs(ln) * 0.6), y - (air ? 0.2 : 0), 0.06, C(ink), 1, 0);
-  p.cap(x + 0.1 * f, y - 0.8, 0.11, x + f * (0.24 + Math.abs(ln) * 0.3), y - (air ? 0.35 : 0), 0.06, C(ink), 1, 0);
-  p.quad(
-    x - 0.25,
-    y - 0.7,
-    x - 0.27 + f * ln,
-    y - 1.55 + b,
-    x + 0.27 + f * ln,
-    y - 1.55 + b,
-    x + 0.25,
-    y - 0.7,
-    0.08,
-    C(ink),
-    1.6,
-    0.05,
-  );
-  const hx = x + f * (0.06 + ln),
-    hy = y - 1.8 + b;
-  p.circ(hx, hy, 0.22, C(ink), 1.6, 0);
-  p.shard(
-    hx - f * 0.02,
-    hy - 0.38,
-    hx + f * 0.12,
-    hy + 0.26,
-    0.17,
-    C(mix3(prism(t * 0.07 + 0.6), K.bone, 0.55)),
-    1.2,
-    0.7,
-  ); // 鏡の面
-  p.shard(hx, hy - 0.15, hx - f * 0.55, hy - 0.75, 0.09, C(mix3(K.violet, K.bone, 0.3)), 1.2, 0.5);
-  p.cap(hx + f * 0.02, hy - 0.02, 0.025, hx + f * 0.17, hy - 0.02, 0.025, C(K.foe), 0, 0);
-  p.glow(hx + f * 0.12, hy, 0.5, K.foe, 0.6 * a);
-  const an =
-      { dw: 0.1, dash: 0, cw: -2.4, cs: 0.4, leap: -1.5, hang: 1.57, dive: 1.57, throw: -0.8, guard: -1.35 }[st] ?? 1.1,
-    hx2 = x + f * (0.35 + ln),
-    hy2 = y - 1.15 + b;
-  p.cap(x + f * ln, y - 1.4 + b, 0.07, hx2, hy2, 0.055, C(ink), 1, 0);
-  const hot = st === 'dw' || st === 'cw' || st === 'hang';
-  p.shard(
-    hx2 - f * Math.cos(an) * 0.3,
-    hy2 - Math.sin(an) * 0.3,
-    hx2 + f * Math.cos(an) * 1.6,
-    hy2 + Math.sin(an) * 1.6,
-    0.1,
-    C(mix3(K.bone, K.foe, hot ? 0.5 : 0.1)),
-    1,
-    0.6,
-  );
-  if (hot) p.glow(hx2 + f * Math.cos(an), hy2 + Math.sin(an), 1.2, K.foe, 0.7 * a);
 }
 
 /** 鏡騎士: 一対一の決闘。構えの色で次の技がわかる。 */
@@ -717,22 +510,6 @@ export class MirrorKnight extends Boss {
     const m = clamp(2 * g.p.x - this.x, this.A.x0 + 1, this.A.x1 - 1);
     g.shots.push(new Phantom(this, m, this.y, sign(g.p.x - m), 0.46 * 0.82 + 0.28, 21));
   }
-  draw(p) {
-    drawKnight(p, this);
-    if (this.st === 'guard') {
-      p.arc(
-        this.x,
-        this.y - 1,
-        1.3,
-        this.face > 0 ? -1.1 : Math.PI - 1.1,
-        this.face > 0 ? 1.1 : Math.PI + 1.1,
-        0.12,
-        [...K.cyan, 0.85],
-        0.7,
-      );
-      p.glow(this.x + this.face, this.y - 1, 1.5, K.cyan, 0.4);
-    }
-  }
 }
 
 /** 深根の顎: 地中を巡り、床そのものを牙にする */
@@ -744,7 +521,6 @@ export class RootMaw extends Boss {
     this.frag = 'violet';
     this.up = 0;
     this.neck = 0;
-    this.open = 0;
     this.hidden = true;
   }
   think(dt, g) {
@@ -755,7 +531,6 @@ export class RootMaw extends Boss {
       out = ['out', 'spit', 'bitew', 'bite', 'howl'].includes(S);
     this.up = damp(this.up, out || S === 'intro' ? 1 : 0, 11, dt);
     this.neck = damp(this.neck, S === 'bite' ? 1 : S === 'bitew' ? -0.25 : 0, S === 'bite' ? 20 : 8, dt);
-    this.open = damp(this.open, S === 'spit' || S === 'howl' || S === 'bitew' ? 1 : 0.15, 10, dt);
     this.contact = S === 'bite';
     this.hidden = !out || this.up < 0.4;
     this.vx = this.vy = 0;
@@ -920,72 +695,6 @@ export class RootMaw extends Boss {
       y0: this.A.floor - this.h * this.up,
       y1: this.A.floor,
     };
-  }
-  draw(p) {
-    const F = this.A.floor,
-      u = this.up,
-      f = this.face,
-      n = this.neck;
-    if (this.st === 'dig' || this.st === 'chase' || this.st === 'floor')
-      p.glow(this.x, F, 2.4, K.foe, 0.2 + Math.sin(this.t * 6) * 0.08);
-    if (u < 0.03) return;
-    const hx = this.x + f * (0.35 + n * 3.9),
-      hy = F - (2.1 - Math.max(0, n) * 1.15) * u + Math.sin(this.t * 2.2) * 0.06;
-    p.glow(hx, hy, 3, K.foe, 0.3);
-    for (let i = 0; i < 6; i++) {
-      const s = (i - 2.5) * 0.45,
-        w = Math.sin(this.t * 1.8 + i) * 0.2;
-      p.cap(
-        this.x + s * 1.7,
-        F + 0.3,
-        0.24,
-        this.x + s * 2.3 + w,
-        F - (0.7 + (i % 3) * 0.35) * u,
-        0.06,
-        INK2,
-        1.2,
-        0.15,
-      );
-    }
-    let px = this.x,
-      py = F + 0.5;
-    for (let i = 1; i <= 7; i++) {
-      const t = i / 7,
-        nx = lerp(this.x, hx - f * 0.3, t * t) + Math.sin(this.t * 2 + i) * 0.05,
-        ny = lerp(F + 0.5, hy, Math.sin(t * 1.57));
-      p.cap(px, py, 0.85 - i * 0.045, nx, ny, 0.85 - (i + 1) * 0.045, INK, 1.4, 0.06);
-      if (i % 2)
-        for (const s of [-1, 1]) p.shard(nx, ny, nx + s * 0.95, ny - 0.35, 0.16, mix3(INK2, K.violet, 0.4), 1.2, 0.4);
-      px = nx;
-      py = ny;
-    }
-    const o = this.open * 0.55;
-    for (const s of [-1, 1]) {
-      const a = f > 0 ? s * o : Math.PI - s * o,
-        ex = hx + Math.cos(a) * 1.35,
-        ey = hy + Math.sin(a) * 1.2 + s * 0.12;
-      p.cap(hx - f * 0.1, hy + s * 0.18, 0.5, ex, ey, 0.16, INK, 1.5, 0.05);
-      for (let i = 1; i < 5; i++) {
-        const q = i / 5,
-          tx = lerp(hx, ex, q),
-          ty = lerp(hy + s * 0.1, ey, q);
-        p.shard(tx, ty, tx + f * 0.05, ty - s * (0.42 - q * 0.12), 0.1, mix3(K.bone, K.foe, 0.2), 0.8, 0.2);
-      }
-    }
-    p.glow(hx + f * 0.3, hy, 1.2, K.foe, 0.3 + this.open * 0.5);
-    for (let i = 0; i < 3; i++)
-      p.circ(hx - f * (0.05 + i * 0.27), hy - 0.42 - i * 0.04, 0.1 - i * 0.02, K.foeHot, 0, 0);
-    for (let i = 0; i < 5; i++)
-      p.shard(
-        hx - f * i * 0.22,
-        hy - 0.4,
-        hx - f * (0.4 + i * 0.32),
-        hy - 1.15 + i * 0.13,
-        0.13,
-        mix3(K.violet, prism(i * 0.15 + this.t * 0.04), 0.5),
-        1.3,
-        0.5,
-      );
   }
 }
 
@@ -1242,99 +951,6 @@ export class CrownKing extends Boss {
     super.physics(dt, g);
     this.x = clamp(this.x, this.A.x0 + 0.8, this.A.x1 - 0.8);
     if (this.y > this.A.floor) this.y = this.A.floor;
-  }
-  draw(p) {
-    if (this.a < 0.04) return;
-    const { x, y, face: f, st, a } = this,
-      C = (c) => [c[0], c[1], c[2], a],
-      ln = st === 'dash' ? 0.6 : st === 'dw' ? -0.2 : st === 'tired' ? 0.2 : 0,
-      dn = st === 'tired' ? 0.35 : 0,
-      top = y - 2.2 + dn;
-    const cr = 1 - (this.phase - 1) * 0.3;
-    p.glow(x, y - 1.3, 4, this.hue, 0.35 * a);
-    for (let i = 0; i < 7; i++) {
-      const u = (i - 3) / 3,
-        w = Math.sin(this.t * 2.4 + i * 0.8) * 0.12;
-      p.shard(
-        x + u * 0.2 + f * ln,
-        top + 0.55,
-        x + u * 0.75 - f * ln * 1.2 + w,
-        y + 0.15 - Math.abs(u) * 0.12,
-        0.3,
-        C(mix3(INK, prism(i / 7 + this.t * 0.03), 0.14)),
-        1.5,
-        0.3,
-      );
-    }
-    p.quad(
-      x - 0.2,
-      y - 1,
-      x - 0.35 + f * ln,
-      top + 0.5,
-      x + 0.35 + f * ln,
-      top + 0.5,
-      x + 0.2,
-      y - 1,
-      0.1,
-      C(INK),
-      1.6,
-      0.05,
-    );
-    for (const s of [-1, 1])
-      p.shard(
-        x + s * 0.15 + f * ln,
-        top + 0.6,
-        x + s * 0.85 + f * ln,
-        top + 0.35,
-        0.16,
-        C(mix3(this.hue, K.bone, 0.3)),
-        1.4,
-        0.5,
-      );
-    const hx = x + f * (ln + 0.04),
-      hy = top + 0.18;
-    p.circ(hx, hy, 0.26, C(INK), 1.6, 0);
-    p.circ(hx + f * 0.1, hy, 0.045, C(K.foeHot), 0, 0);
-    p.circ(hx + f * 0.21, hy, 0.035, C(K.foeHot), 0, 0);
-    for (let i = 0; i < 7; i++) {
-      const u = (i - 3) / 3;
-      if (i % 3 === 1 && cr < 0.8) continue;
-      if (i % 2 === 0 && cr < 0.5) continue;
-      p.shard(
-        hx + u * 0.27,
-        hy - 0.2,
-        hx + u * 0.6,
-        hy - 0.95 + Math.abs(u) * 0.35,
-        0.12,
-        C(prism(i / 7 + this.t * 0.08)),
-        1.3,
-        0.5,
-      );
-    }
-    p.glow(hx, hy - 0.5, 1.3, K.gold, 0.5 * a);
-    const hot = st === 'dw' || st === 'slamw',
-      an =
-        st === 'dash' || st === 'dw'
-          ? 0.05
-          : st === 'slam' || st === 'slamw'
-            ? 1.5
-            : st === 'tired'
-              ? 1.2
-              : -1.2 + Math.sin(this.t * 1.5) * 0.1,
-      bx = x + f * (0.6 + ln),
-      by = top + 0.95;
-    p.cap(x + f * ln, top + 0.6, 0.08, bx, by, 0.05, C(INK), 1, 0);
-    p.shard(
-      bx - f * Math.cos(an) * 0.4,
-      by - Math.sin(an) * 0.4,
-      bx + f * Math.cos(an) * 2.2,
-      by + Math.sin(an) * 2.2,
-      0.15,
-      C(mix3(this.hue, K.bone, 0.45)),
-      1,
-      0.5,
-    );
-    if (hot) p.glow(bx + f * Math.cos(an) * 1.3, by + Math.sin(an) * 1.3, 1.5, K.foe, 0.8);
   }
 }
 

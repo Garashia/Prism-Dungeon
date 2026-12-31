@@ -4,18 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no" />
     <title>虹晶の迷宮 — Prism Dungeon</title>
-    <meta name="description" content="色を奪われた迷宮を、晶刃ひとつで取り戻す。ブラウザで遊べる探索アクション(メトロイドヴァニア)。" />
+    <meta
+      name="description"
+      content="色を奪われた迷宮を、晶刃ひとつで取り戻す。ブラウザで遊べる探索アクション(メトロイドヴァニア)。"
+    />
     <meta name="theme-color" content="#0b0712" />
     <link
       rel="icon"
       type="image/svg+xml"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%23ffe6a8'/%3E%3Cstop offset='.5' stop-color='%23ef7ab5'/%3E%3Cstop offset='1' stop-color='%234debe2'/%3E%3C/linearGradient%3E%3C/defs%3E%3Cpolygon points='32,4 52,32 32,60 12,32' fill='url(%23g)'/%3E%3C/svg%3E"
-    />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Cinzel:wght@500;700&family=Noto+Sans+JP:wght@400;500;700&family=Shippori+Mincho:wght@500;700&display=swap"
-      rel="stylesheet"
     />
     <link rel="stylesheet" href="./src/styles.css" />
   </head>
@@ -26,31 +23,44 @@
         <div id="hud" aria-hidden="true">
           <div class="vitals">
             <div class="hp"></div>
-            <div class="light"><i class="fill"></i><i class="mark"></i></div>
-            <div class="shards"><i></i><span>0</span></div>
+            <div class="light">
+              <i class="ghost"></i><i class="fill"></i><i class="full"></i><span class="marks"></span>
+            </div>
+            <div class="shards"><i></i><span>0</span><em></em></div>
           </div>
-          <div class="boss"><span></span><div><i></i><b></b></div></div>
+          <div class="boss">
+            <span></span>
+            <div><b></b><i></i><u></u></div>
+          </div>
           <p class="hint"></p>
-          <div class="place"><b></b><i></i><span></span></div>
-          <div class="foe-name"><i></i><b></b></div>
+          <div class="place"></div>
           <p class="toast" role="status"></p>
+          <div class="saved"><i></i>記録</div>
         </div>
         <button id="prompt" type="button" tabindex="-1" hidden></button>
       </main>
       <div id="touch">
-        <div class="stick" data-stick><b><i></i></b></div>
-        <div class="acts">
+        <div class="deck"><p></p></div>
+        <div class="stick" data-stick>
+          <b><i></i></b>
+        </div>
+        <div class="acts" data-acts>
           <button type="button" tabindex="-1" data-act="light"><span>光</span></button>
           <button type="button" tabindex="-1" data-act="dash"><span>駆</span></button>
           <button type="button" tabindex="-1" data-act="attack"><span>斬</span></button>
           <button type="button" tabindex="-1" data-act="jump"><span>跳</span></button>
+          <button type="button" tabindex="-1" data-act="use" hidden></button>
         </div>
         <div class="sys">
-          <button type="button" tabindex="-1" data-menu="map" aria-label="地図"><svg viewBox="0 0 24 24"><path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14" /></svg></button>
-          <button type="button" tabindex="-1" data-menu="pause" aria-label="メニュー"><svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></svg></button>
+          <button type="button" tabindex="-1" data-menu="map" aria-label="地図">
+            <svg viewBox="0 0 24 24"><path d="M4 6l5-2 6 2 5-2v14l-5 2-6-2-5 2zM9 4v14M15 6v14" /></svg>
+          </button>
+          <button type="button" tabindex="-1" data-menu="pause" aria-label="メニュー">
+            <svg viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></svg>
+          </button>
         </div>
       </div>
-      <div id="screens"></div>
+      <div id="screens"><div class="veil" data-v="none"></div></div>
     </div>
     <noscript>このゲームは JavaScript を使います。</noscript>
     <script type="module" src="./src/main.js"></script>
