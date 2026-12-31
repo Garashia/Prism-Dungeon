@@ -80,12 +80,12 @@ export const places = {
         g.collect({ id: i.id, kind: i.kind, x: g.p.x, y: g.p.y, color: [1, 0.86, 0.5] });
         this.top().closed = () => {
           draw();
-          L.children[cur].focus({ preventScroll: true });
+          this.aim(s, L.children[cur]);
         };
       },
     });
     draw();
-    L.children[0].focus({ preventScroll: true });
+    this.aim(s, L.children[0]);
   },
 
   // ---- 祠: 印を座にはめる ----
@@ -216,7 +216,7 @@ export const places = {
     requestAnimationFrame(() => {
       if (!n.isConnected) return;
       map.open(g);
-      const f = document.activeElement?.dataset?.do;
+      const f = this.at()?.dataset?.do;
       if (g.save.shrines[f]) map.fly(WORLD.rooms[f], g.save.shrines[f]);
     });
   },

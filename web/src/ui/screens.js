@@ -80,7 +80,7 @@ export class Screens {
       [...g.children].forEach((c, i) => c.style.setProperty('--i', Math.min(i, 12)));
     node.addEventListener('pointerdown', (e) => {
       const b = e.target.closest(SPOT);
-      s.fresh = b && document.activeElement !== b; // 指で初めて触れた項目は、選ぶだけにできる
+      s.fresh = b && this.at(s) !== b; // 指で初めて触れた項目は、選ぶだけにできる
       if (b && e.pointerType !== 'mouse') this.focus(s, b, true);
       hit = b && e.pointerType !== 'mouse' ? e : null;
     });
@@ -122,13 +122,11 @@ export class Screens {
     node.addEventListener('pointerover', (e) => {
       if (e.pointerType !== 'mouse') return;
       const b = e.target.closest(SPOT);
-      if (b && b !== document.activeElement) this.focus(s, b);
+      if (b && b !== this.at(s)) this.focus(s, b);
     });
     node.addEventListener('focusin', (e) => {
       const b = e.target.closest(SPOT);
-      if (!b) return;
-      s.focus = b;
-      s.sel?.(b.dataset.do ?? b.dataset.k, b);
+      if (b) this.mark(s, b);
     });
     this.sync();
     this.ray.cut();
@@ -149,7 +147,7 @@ export class Screens {
     if (t) {
       t.el.removeAttribute('inert');
       t.el.classList.remove('under');
-      if (t.focus?.isConnected && !t.focus.disabled) t.focus.focus({ preventScroll: true });
+      if (t.focus?.isConnected && !t.focus.disabled) this.aim(t, t.focus);
       else this.focusFirst(t);
     } else document.activeElement?.blur?.();
     this.sync();
@@ -171,18 +169,38 @@ export class Screens {
       this.app.game.aside = false;
     }
   }
-  focus(s, b, quiet) {
+  /** いま選んでいる項目 */
+  at(s = this.top()) {
+    const f = document.activeElement,
+      own = (b) => b?.isConnected && s.el.contains(b) && !b.disabled && b.matches(SPOT);
+    return s ? (own(f) ? f : own(s.focus) ? s.focus : null) : null;
+  }
+  /**
+   * 項目を選ぶ。ほかのページに埋め込まれていると、触れるまで focus() は断られるので、
+   * 選択はこちらでも覚えておき、見た目と決定はそれに従う。
+   */
+  aim(s, b) {
+    if (!b) return;
     b.focus({ preventScroll: true });
+    if (document.activeElement !== b) this.mark(s, b);
+  }
+  mark(s, b) {
+    s.focus?.classList.remove('at');
+    s.focus = b;
+    b.classList.add('at');
+    s.sel?.(b.dataset.do ?? b.dataset.k, b);
+  }
+  focus(s, b, quiet) {
+    this.aim(s, b);
     if (!quiet) this.sfx('ui');
   }
   focusFirst(s) {
-    (s.el.querySelector('[data-first]') || s.el.querySelector(SPOT))?.focus({ preventScroll: true });
+    this.aim(s, s.el.querySelector('[data-first]') || s.el.querySelector(SPOT));
   }
   /** 毎フレーム: 光条を選択に追わせる */
   animate(dt) {
-    const s = this.top(),
-      f = document.activeElement;
-    this.ray.step(dt, s && !s.noRay && f && s.el.contains(f) && f.matches(SPOT) ? f : null, this.calm);
+    const s = this.top();
+    this.ray.step(dt, s && !s.noRay ? this.at(s) : null, this.calm);
   }
 
   /** 入力側から呼ばれる。true を返すとゲームには渡らない。 */
@@ -205,12 +223,13 @@ export class Screens {
       return true;
     }
     if (s.key?.(a, e, raw)) return true;
-    const f = document.activeElement;
+    const f = this.at(s);
     if (dir) {
       if (f?.dataset?.k && (a === 'left' || a === 'right') && s.turn) s.turn(f, a === 'left' ? -1 : 1);
       else this.move(s, a, e?.repeat);
     } else if (a === 'jump' || a === 'use') {
-      if (f && s.el.contains(f)) f.click();
+      if (f) f.click();
+      else this.focusFirst(s);
     } else if (a === 'map') {
       if (s.map) s.back?.();
     } else if (s.back && !/^Shift/.test(raw)) {
@@ -221,7 +240,7 @@ export class Screens {
   }
   /** 画面上の位置から、押した向きにいちばん近い項目へ。端まで来たら反対の端へ回る。 */
   move(s, a, held) {
-    const f = document.activeElement,
+    const f = this.at(s),
       list = [...s.el.querySelectorAll(SPOT)].filter((b) => b.offsetParent && !b.closest('[inert]'));
     if (!list.includes(f)) return this.focusFirst(s);
     const mid = (b) => {
@@ -250,7 +269,7 @@ export class Screens {
     }
     if (!best && !held) best = far;
     if (!best) return;
-    best.focus({ preventScroll: true });
+    this.aim(s, best);
     best.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: this.calm ? 'auto' : 'smooth' });
     this.sfx('ui');
   }

@@ -699,7 +699,7 @@ h3 {
     color 0.14s,
     transform 0.26s var(--in);
 }
-.lines button:focus {
+.lines button:is(:focus, .at) {
   color: #fff;
   transform: translateX(0.5rem);
 }
@@ -711,7 +711,7 @@ h3 {
 .lines [aria-disabled='true'] {
   opacity: 0.5;
 }
-.lines .grave:focus {
+.lines .grave:is(:focus, .at) {
   color: #ffc2c9;
 }
 .sheet > .lines:last-child {
@@ -728,7 +728,7 @@ h3 {
     color 0.14s,
     transform 0.26s var(--in);
 }
-.picks button:focus {
+.picks button:is(:focus, .at) {
   color: #fff;
   transform: translateX(0.5rem);
 }
@@ -1385,7 +1385,7 @@ dd {
     background 0.16s,
     color 0.16s;
 }
-.cell:focus {
+.cell:is(:focus, .at) {
   background: rgba(253, 241, 226, 0.12);
 }
 .cell.none .icon {
@@ -1488,7 +1488,7 @@ dd {
 .opt > b {
   font: 700 1.12rem/1.6 var(--serif);
 }
-.opt:focus {
+.opt:is(:focus, .at) {
   color: #fff;
 }
 .opt .go {
@@ -1727,7 +1727,7 @@ dd {
 .own .cell.eq::after {
   border-style: dashed;
 }
-.own .cell:focus {
+.own .cell:is(:focus, .at) {
   background: rgba(253, 241, 226, 0.16);
 }
 

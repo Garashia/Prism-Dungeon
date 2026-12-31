@@ -81,7 +81,8 @@ export const wrap = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
  */
 export function crescent(P, x, y, r, base, a0, a1, w, col, irid = 0.35, flat = 1) {
   if (w < 0.012 || Math.abs(a1 - a0) < 0.05) return;
-  const n = Math.max(4, Math.ceil(Math.abs(a1 - a0) * 5)),
+  const n = Math.max(5, Math.ceil(Math.abs(a1 - a0) * 8)),
+    fat = (col[3] ?? 1) > 0.95 ? 0.013 : 0.004, // 不透明な芯は少し膨らませて継ぎ目を隠す
     cb = Math.cos(base),
     sb = Math.sin(base);
   let px, py, qx, qy;
@@ -98,7 +99,7 @@ export function crescent(P, x, y, r, base, a0, a1, w, col, irid = 0.35, flat = 1
       oy = y + g,
       ix = x + f * m,
       iy = y + g * m;
-    if (i) P.quad(px, py, ox, oy, ix, iy, qx, qy, 0.004, col, 0, irid);
+    if (i) P.quad(px, py, ox, oy, ix, iy, qx, qy, fat, col, 0, irid);
     px = ox;
     py = oy;
     qx = ix;

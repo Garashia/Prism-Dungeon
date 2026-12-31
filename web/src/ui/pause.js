@@ -162,8 +162,7 @@ export const pause = {
   },
   focusPage(s, page) {
     const f = page.querySelector('[data-first]') || page.querySelector('button:not(:disabled),[tabindex="0"]');
-    if (f) f.focus({ preventScroll: true });
-    else s.el.querySelector('nav [aria-selected="true"]').focus({ preventScroll: true });
+    this.aim(s, f || s.el.querySelector('nav [aria-selected="true"]'));
   },
 
   // ---- 地図 ----
