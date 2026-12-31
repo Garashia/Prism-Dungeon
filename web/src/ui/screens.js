@@ -82,7 +82,36 @@ export class Screens {
       const b = e.target.closest(SPOT);
       s.fresh = b && document.activeElement !== b; // 指で初めて触れた項目は、選ぶだけにできる
       if (b && e.pointerType !== 'mouse') this.focus(s, b, true);
+      hit = b && e.pointerType !== 'mouse' ? e : null;
     });
+    // 素早くなぞった直後のタップは、ブラウザが飲み込んで click が来ないことがある。
+    // 押して離したのに音沙汰がなければ、こちらで補う (スクロールを止めただけの触れ方は除く)
+    let hit = null,
+      wait = 0,
+      made = -1e9,
+      rolled = -1e9;
+    node.addEventListener('scroll', () => (rolled = performance.now()), true);
+    node.addEventListener('pointerup', (e) => {
+      const q = hit;
+      hit = null;
+      if (!q || Math.hypot(e.clientX - q.clientX, e.clientY - q.clientY) > 12) return;
+      const to = q.target;
+      clearTimeout(wait);
+      wait = setTimeout(() => {
+        if (this.top() !== s || !to.isConnected || performance.now() - rolled < 300) return;
+        made = performance.now();
+        const { clientX, clientY } = e;
+        to.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, detail: 1, clientX, clientY }));
+      }, 90);
+    });
+    node.addEventListener(
+      'click',
+      (e) => {
+        clearTimeout(wait);
+        if (e.isTrusted && performance.now() - made < 400) (e.stopPropagation(), e.preventDefault());
+      },
+      true,
+    );
     node.addEventListener('click', (e) => {
       const b = e.target.closest('[data-do]');
       if (!b || b.disabled || b.getAttribute('aria-disabled') === 'true') return;

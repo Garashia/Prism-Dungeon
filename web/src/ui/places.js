@@ -51,6 +51,8 @@ export const places = {
         B.disabled = left < 0;
         B.textContent = `${i.price} で買う`;
       };
+    // 会話を閉じると寄りが解けるので、もう一度オパを映す
+    g.focus = g.ents.find((e) => e.kind === 'opa') || g.p;
     g.aside = true;
     const s = this.push(n, {
       veil: 'side',

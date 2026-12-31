@@ -152,6 +152,7 @@ export class Stage {
     this.hero = new Hero();
     this.t = 0;
     this.stop = 0;
+    this.pan = null;
   }
   input(t, dt) {
     const o = { ...NO_INPUT };
@@ -206,8 +207,20 @@ export class Stage {
       vw = c.width / kk,
       vh = c.height / kk,
       // 低い枠でも足もとは切らない
-      y1 = Math.max(cy + vh * 0.44, this.d.at[1] + (this.name === 'idle' ? 0.18 : 0)),
-      v = { x0: cx - vw / 2, y0: y1 - vh, x1: cx + vw / 2, y1 },
+      base = Math.max(cy + vh * 0.44, this.d.at[1] + Math.max(0.18, vh * 0.07)),
+      // 旅人が枠の端へ寄ったら、追いかけて映す
+      p = this.g.p,
+      mx = vw * 0.17,
+      left = cx - vw / 2,
+      to = [
+        Math.max(0, p.x + mx - left - vw) - Math.max(0, left + mx - p.x),
+        Math.min(0, p.y - 1.9 - (base - vh + 0.35)),
+      ],
+      e = this.pan ? 1 - Math.exp(-9 * dt) : 1,
+      o = (this.pan ||= [0, 0]);
+    o[0] += (to[0] - o[0]) * e;
+    o[1] += (to[1] - o[1]) * e;
+    const v = { x0: left + o[0], y0: base - vh + o[1], x1: left + vw + o[0], y1: base + o[1] },
       g = this.g,
       P = this.pen,
       def = g.room;

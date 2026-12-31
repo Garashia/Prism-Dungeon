@@ -1205,6 +1205,7 @@ h3 {
 .done,
 .page .keys {
   position: absolute;
+  isolation: isolate;
   pointer-events: none;
   text-shadow:
     0 0 0.5rem var(--ink),
@@ -1410,6 +1411,19 @@ dd {
 .desc {
   min-height: 5.6rem;
   font-size: 1rem;
+}
+/* 文節の途中や、一文字だけの行で折り返さない (対応するブラウザだけ) */
+.clue,
+.desc,
+.tip,
+.toast,
+.hint,
+.how,
+.text,
+.ask p,
+.arts .none {
+  word-break: auto-phrase;
+  text-wrap: pretty;
 }
 /* 文字を大きくして一覧が溢れても、選んだ物の説明は見えたままにする */
 .goods .desc {
